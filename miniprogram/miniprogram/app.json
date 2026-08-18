@@ -1,0 +1,36 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/records/index",
+    "pages/profile/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#173f35",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "谷喵雀庄助手",
+    "backgroundColor": "#f4f1e8"
+  },
+  "tabBar": {
+    "color": "#757575",
+    "selectedColor": "#173f35",
+    "backgroundColor": "#fffdf7",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/records/index",
+        "text": "战绩"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

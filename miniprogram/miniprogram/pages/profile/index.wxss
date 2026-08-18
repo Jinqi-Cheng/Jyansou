@@ -1,0 +1,142 @@
+.state-card,
+.identity-card,
+.rating-card {
+  margin-top: 64rpx;
+}
+
+.state-title,
+.section-title {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.state-copy {
+  margin-top: 14rpx;
+  color: #68736f;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+
+.error-card {
+  border-color: rgba(174, 75, 57, 0.24);
+}
+
+.success-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72rpx;
+  height: 72rpx;
+  margin-bottom: 26rpx;
+  border-radius: 50%;
+  background: #e2eee8;
+  color: #173f35;
+  font-size: 38rpx;
+  font-weight: 700;
+}
+
+.login-button {
+  margin-top: 36rpx;
+}
+
+.local-test-copy {
+  margin-top: 24rpx;
+  color: #8d9693;
+  font-size: 22rpx;
+  text-align: center;
+}
+
+.secondary-button {
+  margin-top: 28rpx;
+  border: 1rpx solid rgba(23, 63, 53, 0.22);
+  border-radius: 999rpx;
+  background: transparent;
+  color: #173f35;
+  font-size: 28rpx;
+}
+
+.identity-row,
+.detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.identity-row {
+  padding-bottom: 32rpx;
+}
+
+.detail-row {
+  padding: 26rpx 0;
+  border-top: 1rpx solid rgba(23, 63, 53, 0.09);
+}
+
+.field-label {
+  color: #7a8581;
+  font-size: 24rpx;
+}
+
+.field-value {
+  color: #263934;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+.player-id {
+  margin-top: 8rpx;
+  font-size: 42rpx;
+  font-weight: 700;
+}
+
+.status-pill {
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: #e2eee8;
+  color: #173f35;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.rating-card {
+  margin-top: 28rpx;
+}
+
+.rating-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20rpx;
+  margin-top: 28rpx;
+}
+
+.rating-item {
+  padding: 26rpx;
+  border-radius: 20rpx;
+  background: #f4f1e8;
+}
+
+.rating-value {
+  min-height: 48rpx;
+  margin-bottom: 8rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.logout-button {
+  margin-top: 36rpx;
+  border: 0;
+  background: transparent;
+  color: #9a4f42;
+  font-size: 28rpx;
+}
+
+.logout-button::after {
+  border: 0;
+}
+
+.development-note {
+  margin: 36rpx 24rpx 0;
+  color: #8d9693;
+  font-size: 22rpx;
+  line-height: 1.6;
+  text-align: center;
+}

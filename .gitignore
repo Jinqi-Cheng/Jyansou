@@ -1,0 +1,33 @@
+# Environment and secrets
+.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+backend/db.sqlite3
+backend/staticfiles/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# WeChat Developer Tools
+project.private.config.json
+
+# Local business data
+match_history.xls
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Test and tooling caches
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/

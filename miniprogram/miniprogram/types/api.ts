@@ -1,0 +1,61 @@
+export interface Venue {
+  id: number
+  name: string
+  code: string
+}
+
+export interface RatingProfile {
+  rating_system: string
+  current_rank: string
+  current_pt: number | null
+  current_r: number | null
+  initialized: boolean
+}
+
+export interface PlayerStatistics {
+  total_matches: number
+  highest_score: number | null
+  average_score: number | null
+  first_count: number
+  second_count: number
+  third_count: number
+  fourth_count: number
+  first_rate: number
+  second_rate: number
+  third_rate: number
+  fourth_rate: number
+}
+
+export interface MeResponse {
+  player_id: string
+  phone: string
+  status: "ACTIVE" | "PENDING_LEGACY_RATING" | "DISABLED"
+  initialization_source: "UNSET" | "NEW_PLAYER_DEFAULT" | "STAFF_LEGACY_ENTRY"
+  current_venue: Venue | null
+  rating: RatingProfile
+  statistics: PlayerStatistics
+}
+
+export interface ApiErrorResponse {
+  error?: {
+    code?: string
+    message?: string
+    details?: unknown
+  }
+}
+
+export interface RegisteredWeChatLoginResponse {
+  registered: true
+  access_token: string
+  player: MeResponse
+}
+
+export interface UnregisteredWeChatLoginResponse {
+  registered: false
+  registration_token: string
+  registration_expires_in: number
+}
+
+export type WeChatLoginResponse =
+  | RegisteredWeChatLoginResponse
+  | UnregisteredWeChatLoginResponse

@@ -1,0 +1,84 @@
+<view class="page">
+  <view class="eyebrow">PROFILE</view>
+  <view class="title">我的</view>
+  <view class="subtitle">查看玩家资料、当前雀庄和段位状态。</view>
+
+  <view wx:if="{{loading}}" class="state-card card">
+    <view class="state-title">正在读取玩家资料…</view>
+  </view>
+
+  <view wx:elif="{{errorMessage}}" class="state-card card error-card">
+    <view class="state-title">暂时无法加载</view>
+    <view class="state-copy">{{errorMessage}}</view>
+    <button class="secondary-button" bindtap="handleRetry">重新加载</button>
+  </view>
+
+  <view wx:elif="{{!hasToken && registrationRequired}}" class="state-card card">
+    <view class="success-mark">✓</view>
+    <view class="state-title">微信身份验证成功</view>
+    <view class="state-copy">这是一个尚未注册的微信账号。下一步将继续设置玩家 ID、手机号、当前雀庄和新老玩家状态。</view>
+  </view>
+
+  <view wx:elif="{{!hasToken}}" class="state-card card">
+    <view class="state-title">欢迎来到谷喵雀庄助手</view>
+    <view class="state-copy">登录后可以记录对局、查看战绩和管理自己的雀庄资料。</view>
+    <button
+      class="primary-button login-button"
+      loading="{{loggingIn}}"
+      disabled="{{loggingIn}}"
+      bindtap="handleWechatLogin"
+    >
+      微信一键登录 / 注册
+    </button>
+    <view class="local-test-copy">本地开发仍可使用 Console 中的演示令牌。</view>
+  </view>
+
+  <block wx:elif="{{me}}">
+    <view class="identity-card card">
+      <view class="identity-row">
+        <view>
+          <view class="field-label">玩家 ID</view>
+          <view class="player-id">{{me.player_id}}</view>
+        </view>
+        <view class="status-pill">{{statusText}}</view>
+      </view>
+
+      <view class="detail-row">
+        <view class="field-label">已绑定手机号</view>
+        <view class="field-value">{{me.phone || "暂未绑定"}}</view>
+      </view>
+      <view class="detail-row">
+        <view class="field-label">当前雀庄</view>
+        <view class="field-value">{{me.current_venue ? me.current_venue.name : "暂未选择"}}</view>
+      </view>
+    </view>
+
+    <view class="rating-card card">
+      <view class="section-title">段位概览</view>
+      <view class="rating-grid">
+        <view class="rating-item">
+          <view class="rating-value">{{me.rating.current_rank || "未定级"}}</view>
+          <view class="field-label">当前段位</view>
+        </view>
+        <view class="rating-item">
+          <view class="rating-value">{{me.rating.current_pt === null ? "—" : me.rating.current_pt}}</view>
+          <view class="field-label">PT</view>
+        </view>
+        <view class="rating-item">
+          <view class="rating-value">{{me.rating.current_r === null ? "—" : me.rating.current_r}}</view>
+          <view class="field-label">R 值</view>
+        </view>
+        <view class="rating-item">
+          <view class="rating-value">{{me.statistics.total_matches}}</view>
+          <view class="field-label">总对局数</view>
+        </view>
+      </view>
+    </view>
+
+    <button class="logout-button" bindtap="handleLogout">退出本地测试登录</button>
+  </block>
+
+  <view class="development-note">
+    登录凭证仅由后端安全交换，小程序不会保存 AppSecret。
+  </view>
+</view>

@@ -1,0 +1,16 @@
+<view class="page home-page">
+  <view>
+    <view class="eyebrow">谷喵雀庄助手</view>
+    <view class="title">今天，也来一局吧</view>
+    <view class="subtitle">四人立直麻将 · 记录每一场认真对局</view>
+  </view>
+
+  <view class="action-card card">
+    <view class="action-label">
+      {{hasActiveMatch ? "当前牌局" : "准备就绪"}}
+    </view>
+    <button class="primary-button action-button" bindtap="handlePrimaryAction">
+      {{hasActiveMatch ? "对局进行中" : "开始对局"}}
+    </button>
+  </view>
+</view>

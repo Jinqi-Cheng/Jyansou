@@ -1,0 +1,16 @@
+.empty-card {
+  margin-top: 64rpx;
+  text-align: center;
+}
+
+.empty-title {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.empty-copy {
+  margin-top: 16rpx;
+  color: #68736f;
+  font-size: 26rpx;
+  line-height: 1.6;
+}

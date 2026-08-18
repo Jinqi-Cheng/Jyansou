@@ -1,0 +1,10 @@
+<view class="page">
+  <view class="eyebrow">RECORDS</view>
+  <view class="title">我的战绩</view>
+  <view class="subtitle">段位、R 值、顺位率和历史对局将在这里展示。</view>
+
+  <view class="empty-card card">
+    <view class="empty-title">还没有对局记录</view>
+    <view class="empty-copy">完成第一场对局后，这里会生成你的战绩。</view>
+  </view>
+</view>

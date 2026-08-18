@@ -1,0 +1,22 @@
+.home-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: 96rpx;
+}
+
+.action-card {
+  margin-top: 120rpx;
+  text-align: center;
+}
+
+.action-label {
+  margin-bottom: 28rpx;
+  color: #68736f;
+  font-size: 24rpx;
+}
+
+.action-button {
+  height: 112rpx;
+  line-height: 112rpx;
+}

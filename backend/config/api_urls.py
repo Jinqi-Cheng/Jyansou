@@ -1,0 +1,48 @@
+from django.urls import path
+
+from accounts.api_views import (
+    CurrentVenueAPIView,
+    MeAPIView,
+    PlayerSearchAPIView,
+    WeChatLoginAPIView,
+)
+from matches.api_views import (
+    CurrentMatchAPIView,
+    MatchCreateAPIView,
+    MatchDetailAPIView,
+    RecordListAPIView,
+    SubmitScoresAPIView,
+)
+from ratings.api_views import StatisticsAPIView
+from venues.api_views import VenueListAPIView
+
+
+urlpatterns = [
+    path("auth/wechat/login/", WeChatLoginAPIView.as_view(), name="wechat-login"),
+    path("venues/", VenueListAPIView.as_view(), name="venue-list"),
+    path("me/", MeAPIView.as_view(), name="player-me"),
+    path(
+        "me/current-venue/",
+        CurrentVenueAPIView.as_view(),
+        name="player-current-venue",
+    ),
+    path("players/", PlayerSearchAPIView.as_view(), name="player-search"),
+    path("matches/", MatchCreateAPIView.as_view(), name="match-create"),
+    path(
+        "matches/current/",
+        CurrentMatchAPIView.as_view(),
+        name="match-current",
+    ),
+    path(
+        "matches/<uuid:match_id>/",
+        MatchDetailAPIView.as_view(),
+        name="match-detail",
+    ),
+    path(
+        "matches/<uuid:match_id>/scores/",
+        SubmitScoresAPIView.as_view(),
+        name="match-submit-scores",
+    ),
+    path("records/", RecordListAPIView.as_view(), name="record-list"),
+    path("statistics/", StatisticsAPIView.as_view(), name="statistics"),
+]
