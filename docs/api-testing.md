@@ -23,7 +23,8 @@ cd D:\code\Jyansou\backend
 保持这个窗口开启。浏览器访问：
 
 - 健康检查：<http://127.0.0.1:8000/api/v1/health/>
-- Django Admin：<http://127.0.0.1:8000/admin/>
+- 平台总后台：<http://127.0.0.1:8000/admin/>
+- 雀庄后台：<http://127.0.0.1:8000/venue/>
 - 公开雀庄接口：<http://127.0.0.1:8000/api/v1/venues/>
 
 ## 3. 创建演示玩家和测试令牌

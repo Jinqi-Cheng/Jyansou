@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 
@@ -7,7 +9,12 @@ class Venue(models.Model):
         INACTIVE = "INACTIVE", "停用"
 
     name = models.CharField("雀庄名称", max_length=100)
-    code = models.SlugField("雀庄代码", max_length=50, unique=True)
+    code = models.SlugField(
+        "系统编号",
+        max_length=50,
+        unique=True,
+        editable=False,
+    )
     status = models.CharField(
         "状态",
         max_length=20,
@@ -24,3 +31,8 @@ class Venue(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = f"GM-V-{uuid.uuid4().hex.upper()}"
+        super().save(*args, **kwargs)

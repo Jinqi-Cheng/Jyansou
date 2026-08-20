@@ -1,4 +1,3 @@
-from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -15,8 +14,10 @@ from accounts.models import (
     WeChatIdentity,
     WeChatRegistrationSession,
 )
+from accounts.admin import PlayerVenueMembershipInline
 from accounts.services import confirm_legacy_player_claim
 from audit.models import AuditLog
+from config.admin_sites import platform_admin_site, venue_admin_site
 from matches.models import Match, MatchParticipant
 from ratings.models import PlayerStatistics, RatingProfile, RatingTransaction
 from venues.models import Venue
@@ -535,7 +536,7 @@ class LegacyRatingAdminTests(TestCase):
         profile.current_pt = 1000
         profile.current_r = Decimal("1850.00")
         profile.r_calculation_matches = 400
-        request = RequestFactory().post("/admin/ratings/ratingprofile/")
+        request = RequestFactory().post("/venue/ratings/ratingprofile/")
         request.user = staff
         form = SimpleNamespace(
             changed_data=[
@@ -549,7 +550,7 @@ class LegacyRatingAdminTests(TestCase):
             ]
         )
 
-        admin.site._registry[RatingProfile].save_model(
+        venue_admin_site._registry[RatingProfile].save_model(
             request,
             profile,
             form,
@@ -594,9 +595,9 @@ class PlayerAdminScopeTests(TestCase):
         self.factory = RequestFactory()
 
     def test_staff_only_sees_players_in_own_venue(self):
-        request = self.factory.get("/admin/accounts/player/")
+        request = self.factory.get("/venue/accounts/player/")
         request.user = self.staff
-        model_admin = admin.site._registry[Player]
+        model_admin = venue_admin_site._registry[Player]
 
         self.assertQuerySetEqual(
             model_admin.get_queryset(request),
@@ -604,13 +605,13 @@ class PlayerAdminScopeTests(TestCase):
         )
 
     def test_staff_gets_operational_access_without_django_permissions(self):
-        request = self.factory.get("/admin/")
+        request = self.factory.get("/venue/")
         request.user = self.staff
 
-        player_admin = admin.site._registry[Player]
-        match_admin = admin.site._registry[Match]
-        rating_admin = admin.site._registry[RatingProfile]
-        audit_admin = admin.site._registry[AuditLog]
+        player_admin = venue_admin_site._registry[Player]
+        match_admin = venue_admin_site._registry[Match]
+        rating_admin = venue_admin_site._registry[RatingProfile]
+        audit_admin = venue_admin_site._registry[AuditLog]
 
         self.assertFalse(self.staff.user_permissions.exists())
         self.assertTrue(player_admin.has_module_permission(request))
@@ -624,31 +625,33 @@ class PlayerAdminScopeTests(TestCase):
         self.assertFalse(audit_admin.has_change_permission(request))
 
     def test_staff_cannot_see_technical_models(self):
-        request = self.factory.get("/admin/")
+        request = self.factory.get("/venue/")
         request.user = self.staff
 
-        token_admin = admin.site._registry[PlayerAccessToken]
-        participant_admin = admin.site._registry[MatchParticipant]
-        membership_admin = admin.site._registry[PlayerVenueMembership]
-
-        self.assertFalse(token_admin.has_module_permission(request))
-        self.assertFalse(participant_admin.has_module_permission(request))
-        self.assertFalse(membership_admin.has_module_permission(request))
+        self.assertNotIn(PlayerAccessToken, venue_admin_site._registry)
+        self.assertNotIn(MatchParticipant, venue_admin_site._registry)
+        self.assertNotIn(PlayerVenueMembership, venue_admin_site._registry)
+        self.assertNotIn(PlayerVenueMembership, platform_admin_site._registry)
+        self.assertIn(
+            PlayerVenueMembershipInline,
+            platform_admin_site._registry[Player].inlines,
+        )
 
     def test_staff_admin_index_only_shows_operational_models(self):
         self.client.force_login(self.staff)
 
-        response = self.client.get(reverse("admin:index"))
+        response = self.client.get(reverse("venue_admin:index"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "谷喵雀庄助手运营后台")
+        self.assertContains(response, "谷喵雀庄后台")
+        self.assertContains(response, "A 店")
         self.assertContains(response, "玩家")
         self.assertContains(response, "历史玩家档案")
         self.assertContains(response, "对局")
         self.assertContains(response, "玩家段位")
         self.assertContains(response, "审计日志")
+        self.assertContains(response, 'class="app-venues', html=False)
         self.assertNotContains(response, "玩家登录令牌")
-        self.assertNotContains(response, 'class="app-venues', html=False)
 
     def test_superuser_sees_platform_admin_brand(self):
         superuser = User.objects.create_superuser(
@@ -657,16 +660,154 @@ class PlayerAdminScopeTests(TestCase):
         )
         self.client.force_login(superuser)
 
-        response = self.client.get(reverse("admin:index"))
+        response = self.client.get(reverse("platform_admin:index"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "谷喵雀庄助手总后台")
+        self.assertContains(response, "谷喵平台总后台")
+
+    def test_staff_cannot_open_platform_admin(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(reverse("platform_admin:index"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("platform_admin:login"), response.url)
+
+    def test_staff_credentials_are_rejected_by_platform_login(self):
+        response = self.client.post(
+            reverse("platform_admin:login"),
+            {"username": self.staff.username, "password": "test-password"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "该账号不能登录平台总后台")
+
+    def test_superuser_cannot_open_venue_admin(self):
+        superuser = User.objects.create_superuser(
+            username="platform-only-owner",
+            password="owner-test-password",
+        )
+        self.client.force_login(superuser)
+
+        response = self.client.get(reverse("venue_admin:index"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("venue_admin:login"), response.url)
+
+    def test_superuser_credentials_are_rejected_by_venue_login(self):
+        User.objects.create_superuser(
+            username="venue-rejected-owner",
+            password="owner-test-password",
+        )
+
+        response = self.client.post(
+            reverse("venue_admin:login"),
+            {
+                "username": "venue-rejected-owner",
+                "password": "owner-test-password",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "该账号不能登录雀庄后台")
+
+    def test_staff_without_venue_cannot_open_venue_admin(self):
+        staff_without_venue = User.objects.create_user(
+            username="unbound-staff",
+            password="test-password",
+            is_staff=True,
+        )
+        self.client.force_login(staff_without_venue)
+
+        response = self.client.get(reverse("venue_admin:index"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("venue_admin:login"), response.url)
+
+    def test_platform_admin_sees_all_venues_and_players(self):
+        superuser = User.objects.create_superuser(
+            username="all-data-owner",
+            password="owner-test-password",
+        )
+        request = self.factory.get("/admin/")
+        request.user = superuser
+
+        self.assertQuerySetEqual(
+            platform_admin_site._registry[Venue].get_queryset(request),
+            [self.venue_a, self.venue_b],
+            ordered=False,
+        )
+        self.assertQuerySetEqual(
+            platform_admin_site._registry[Player].get_queryset(request),
+            [self.player_a, self.player_b],
+            ordered=False,
+        )
+
+    def test_platform_venue_add_form_does_not_ask_for_code(self):
+        superuser = User.objects.create_superuser(
+            username="venue-form-owner",
+            password="owner-test-password",
+        )
+        self.client.force_login(superuser)
+
+        response = self.client.get(reverse("platform_admin:venues_venue_add"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="name"', html=False)
+        self.assertNotContains(response, 'name="code"', html=False)
+
+    def test_staff_only_sees_and_changes_own_venue(self):
+        request = self.factory.get("/venue/venues/venue/")
+        request.user = self.staff
+        venue_admin = venue_admin_site._registry[Venue]
+
+        self.assertQuerySetEqual(
+            venue_admin.get_queryset(request),
+            [self.venue_a],
+        )
+        self.assertTrue(venue_admin.has_change_permission(request, self.venue_a))
+        self.assertFalse(venue_admin.has_view_permission(request, self.venue_b))
+        self.assertFalse(venue_admin.has_change_permission(request, self.venue_b))
+        self.assertFalse(venue_admin.has_add_permission(request))
+        self.assertFalse(venue_admin.has_delete_permission(request, self.venue_a))
+
+    def test_staff_http_lists_only_own_venue_and_players(self):
+        self.client.force_login(self.staff)
+
+        venue_response = self.client.get(
+            reverse("venue_admin:venues_venue_changelist")
+        )
+        player_response = self.client.get(
+            reverse("venue_admin:accounts_player_changelist")
+        )
+
+        self.assertEqual(venue_response.status_code, 200)
+        self.assertContains(venue_response, self.venue_a.name)
+        self.assertNotContains(venue_response, self.venue_b.name)
+        self.assertEqual(player_response.status_code, 200)
+        self.assertContains(player_response, self.player_a.player_id)
+        self.assertNotContains(player_response, self.player_b.player_id)
+
+    def test_staff_cannot_open_other_venue(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.get(
+            reverse("venue_admin:venues_venue_change", args=(self.venue_b.pk,))
+        )
+
+        self.assertNotEqual(response.status_code, 200)
 
     def test_staff_cannot_open_other_venue_player(self):
         self.client.force_login(self.staff)
 
+        request = self.factory.get("/venue/accounts/player/")
+        request.user = self.staff
+        player_admin = venue_admin_site._registry[Player]
+        self.assertFalse(player_admin.has_view_permission(request, self.player_b))
+        self.assertFalse(player_admin.has_change_permission(request, self.player_b))
+
         response = self.client.get(
-            reverse("admin:accounts_player_change", args=(self.player_b.pk,))
+            reverse("venue_admin:accounts_player_change", args=(self.player_b.pk,))
         )
 
         self.assertNotEqual(response.status_code, 200)
@@ -674,7 +815,7 @@ class PlayerAdminScopeTests(TestCase):
     def test_staff_can_open_staff_account_add_page(self):
         self.client.force_login(self.staff)
 
-        response = self.client.get(reverse("admin:accounts_user_add"))
+        response = self.client.get(reverse("venue_admin:accounts_user_add"))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="username"', html=False)
@@ -683,11 +824,11 @@ class PlayerAdminScopeTests(TestCase):
         self.assertNotContains(response, 'name="groups"', html=False)
 
     def test_staff_created_by_staff_is_bound_to_same_venue(self):
-        request = self.factory.post("/admin/accounts/user/add/")
+        request = self.factory.post("/venue/accounts/user/add/")
         request.user = self.staff
         new_staff = User(username="staff-b", is_superuser=True, is_staff=False)
         new_staff.set_password("another-test-password")
-        model_admin = admin.site._registry[User]
+        model_admin = venue_admin_site._registry[User]
 
         model_admin.save_model(request, new_staff, form=None, change=False)
 
@@ -709,7 +850,7 @@ class PlayerAdminScopeTests(TestCase):
             is_staff=False,
         )
         new_staff.set_password("staff-test-password")
-        model_admin = admin.site._registry[User]
+        model_admin = platform_admin_site._registry[User]
 
         model_admin.save_model(request, new_staff, form=None, change=False)
 
@@ -718,11 +859,11 @@ class PlayerAdminScopeTests(TestCase):
         self.assertEqual(new_staff.venue, self.venue_a)
 
     def test_read_only_operational_records_are_visible(self):
-        request = self.factory.get("/admin/")
+        request = self.factory.get("/venue/")
         request.user = self.staff
 
-        transaction_admin = admin.site._registry[RatingTransaction]
-        statistics_admin = admin.site._registry[PlayerStatistics]
+        transaction_admin = venue_admin_site._registry[RatingTransaction]
+        statistics_admin = venue_admin_site._registry[PlayerStatistics]
 
         self.assertTrue(transaction_admin.has_view_permission(request))
         self.assertFalse(transaction_admin.has_change_permission(request))

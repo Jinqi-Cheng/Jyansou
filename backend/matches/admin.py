@@ -13,6 +13,7 @@ from accounts.admin_scoping import (
 from accounts.models import Player, User
 from audit.models import AuditLog
 from audit.services import record_admin_change
+from config.admin_sites import platform_admin_site, venue_admin_site
 from matches.models import Match, MatchParticipant
 from matches.services import rebuild_player_statistics
 
@@ -85,7 +86,8 @@ class MatchParticipantInline(admin.TabularInline):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
-@admin.register(Match)
+@admin.register(Match, site=venue_admin_site)
+@admin.register(Match, site=platform_admin_site)
 class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     list_display = (
         "short_id",
@@ -205,7 +207,7 @@ class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
                 )
 
 
-@admin.register(MatchParticipant)
+@admin.register(MatchParticipant, site=platform_admin_site)
 class MatchParticipantAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     list_display = ("match", "seat", "player", "final_score", "rank")
     list_filter = ("seat", "match__status", "match__venue")

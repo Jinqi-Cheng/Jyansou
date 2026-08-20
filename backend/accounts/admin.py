@@ -20,6 +20,7 @@ from accounts.models import (
 from accounts.services import confirm_legacy_player_claim
 from audit.models import AuditLog
 from audit.services import record_admin_change
+from config.admin_sites import platform_admin_site, venue_admin_site
 
 
 class WeChatIdentityInline(admin.StackedInline):
@@ -60,7 +61,8 @@ class PlayerVenueMembershipInline(admin.TabularInline):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
-@admin.register(User)
+@admin.register(User, site=venue_admin_site)
+@admin.register(User, site=platform_admin_site)
 class JyansouUserAdmin(VenueStaffAdminMixin, UserAdmin):
     staff_can_add = True
     list_display = ("username", "email", "venue", "is_staff", "is_active")
@@ -130,7 +132,8 @@ class JyansouUserAdmin(VenueStaffAdminMixin, UserAdmin):
         super().save_model(request, obj, form, change)
 
 
-@admin.register(Player)
+@admin.register(Player, site=venue_admin_site)
+@admin.register(Player, site=platform_admin_site)
 class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     list_display = (
         "player_id",
@@ -150,6 +153,20 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
         return scope_to_staff_venue(request, queryset, "current_venue_id")
+
+    def has_view_permission(self, request, obj=None):
+        if not super().has_view_permission(request, obj):
+            return False
+        if request.user.is_superuser or obj is None:
+            return True
+        return obj.current_venue_id == request.user.venue_id
+
+    def has_change_permission(self, request, obj=None):
+        if not super().has_change_permission(request, obj):
+            return False
+        if request.user.is_superuser or obj is None:
+            return True
+        return obj.current_venue_id == request.user.venue_id
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "current_venue":
@@ -185,7 +202,8 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         return False
 
 
-@admin.register(LegacyPlayerRecord)
+@admin.register(LegacyPlayerRecord, site=venue_admin_site)
+@admin.register(LegacyPlayerRecord, site=platform_admin_site)
 class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     staff_can_add = True
     list_display = (
@@ -276,29 +294,7 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         return False
 
 
-@admin.register(PlayerVenueMembership)
-class PlayerVenueMembershipAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
-    list_display = ("player", "venue", "joined_at", "last_selected_at")
-    list_filter = ("venue",)
-    search_fields = ("player__player_id", "venue__name")
-    autocomplete_fields = ("player", "venue")
-    readonly_fields = ("joined_at", "last_selected_at")
-
-    def get_queryset(self, request):
-        queryset = super().get_queryset(request)
-        return scope_to_staff_venue(request, queryset, "venue_id")
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "venue":
-            kwargs["queryset"] = available_venues(request)
-        if db_field.name == "player" and not request.user.is_superuser:
-            kwargs["queryset"] = Player.objects.filter(
-                current_venue_id=request.user.venue_id
-            )
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
-
-
-@admin.register(PlayerAccessToken)
+@admin.register(PlayerAccessToken, site=platform_admin_site)
 class PlayerAccessTokenAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     superuser_can_add = False
     superuser_can_change = False

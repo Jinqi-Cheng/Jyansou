@@ -5,11 +5,13 @@ from accounts.admin_scoping import VenueStaffAdminMixin, scope_to_staff_venue
 from accounts.models import LegacyPlayerRecord, Player
 from audit.models import AuditLog
 from audit.services import record_admin_change
+from config.admin_sites import platform_admin_site, venue_admin_site
 from matches.models import Match
 from ratings.models import PlayerStatistics, RatingProfile, RatingTransaction
 
 
-@admin.register(RatingProfile)
+@admin.register(RatingProfile, site=venue_admin_site)
+@admin.register(RatingProfile, site=platform_admin_site)
 class RatingProfileAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     list_display = (
         "player",
@@ -133,7 +135,8 @@ class RatingProfileAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         return False
 
 
-@admin.register(RatingTransaction)
+@admin.register(RatingTransaction, site=venue_admin_site)
+@admin.register(RatingTransaction, site=platform_admin_site)
 class RatingTransactionAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     staff_can_change = False
     list_display = (
@@ -179,7 +182,8 @@ class RatingTransactionAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         return False
 
 
-@admin.register(PlayerStatistics)
+@admin.register(PlayerStatistics, site=venue_admin_site)
+@admin.register(PlayerStatistics, site=platform_admin_site)
 class PlayerStatisticsAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     staff_can_change = False
     list_display = (

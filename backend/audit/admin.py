@@ -2,9 +2,11 @@ from django.contrib import admin
 
 from accounts.admin_scoping import VenueStaffAdminMixin, scope_to_staff_venue
 from audit.models import AuditLog
+from config.admin_sites import platform_admin_site, venue_admin_site
 
 
-@admin.register(AuditLog)
+@admin.register(AuditLog, site=venue_admin_site)
+@admin.register(AuditLog, site=platform_admin_site)
 class AuditLogAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     staff_can_change = False
     list_display = (

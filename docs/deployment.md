@@ -46,7 +46,7 @@ sudo certbot renew --dry-run
 - [ ] 完成 `gumiao.com.cn` ICP 备案
 - [ ] 安装并配置 Nginx、Python、Gunicorn 和 PostgreSQL
 - [ ] 将 SQLite 数据库配置迁移为 PostgreSQL
-- [ ] 配置 `api`、`admin`、`venue` 三个 Nginx 站点
+- [ ] 配置 `api`、`admin`、`venue` 三个 Nginx 站点，将 `admin` 和 `venue` 分别转发至独立 Django Admin 入口
 - [ ] 申请 Let's Encrypt 证书并验证自动续期
 - [ ] 将微信小程序合法请求域名设置为 `https://api.gumiao.com.cn`
 - [ ] 配置生产环境变量和密钥，不写入代码仓库

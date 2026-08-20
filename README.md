@@ -42,10 +42,11 @@ python manage.py runserver
 http://127.0.0.1:8000/api/v1/health/
 ```
 
-后台地址：
+本地后台地址：
 
 ```text
-http://127.0.0.1:8000/admin/
+平台总后台：http://127.0.0.1:8000/admin/
+雀庄后台：  http://127.0.0.1:8000/venue/
 ```
 
 首次使用时先执行 `createsuperuser` 创建平台管理员。登录后台后，建议按以下顺序建立测试数据：
@@ -71,7 +72,7 @@ python manage.py test
 
 本地开发时，可以使用演示玩家和测试令牌调用 API。完整步骤见 [后台 API 本地测试指南](docs/api-testing.md)。
 
-超级管理员和雀庄员工使用同一个后台地址，但菜单和数据范围不同。完整验证步骤见 [后台权限测试指南](docs/admin-testing.md)。
+超级管理员和雀庄员工使用两个独立后台入口。超级管理员通过总后台管理全部雀庄和玩家；雀庄工作人员通过雀庄后台管理自己的雀庄和玩家，不能访问其他雀庄数据。完整验证步骤见 [后台权限测试指南](docs/admin-testing.md)。
 
 ## 微信小程序开发
 
@@ -119,6 +120,7 @@ AppSecret 不得写入代码、配置示例或提交到 Git。正式接入微信
 - [产品需求文档](docs/requirements.md)
 - [正式段位与评分规则 v1.0](rules.md)
 - [生产环境部署记录](docs/deployment.md)
+- [主流程与前端 UI 完成后的优化清单](docs/deferred-improvements.md)
 - [小程序本地联调指南](docs/miniprogram-testing.md)
 - [后台 API 本地测试指南](docs/api-testing.md)
 - [后台权限测试指南](docs/admin-testing.md)
