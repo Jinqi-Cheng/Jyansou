@@ -1,22 +1,110 @@
+<view class="custom-navigation" style="padding-top: {{statusBarHeight}}px;">
+  <view class="custom-navigation-bar" style="height: {{navigationBarHeight}}px;">
+    <view
+      wx:if="{{!hasToken && registrationRequired}}"
+      class="navigation-back"
+      hover-class="navigation-back-hover"
+      aria-role="button"
+      aria-label="返回"
+      bindtap="handleRegistrationBack"
+    >
+      <text class="navigation-back-icon">←</text>
+    </view>
+    <view class="custom-navigation-title">
+      {{!hasToken && registrationRequired ? (legacyMode ? "认领历史玩家档案" : "设置玩家资料") : "我的"}}
+    </view>
+  </view>
+</view>
+<view class="custom-navigation-placeholder" style="height: {{navigationTotalHeight}}px;"></view>
+
 <view class="page">
-  <view class="eyebrow">PROFILE</view>
-  <view class="title">我的</view>
-  <view class="subtitle">查看玩家资料、当前雀庄和段位状态。</view>
+  <block wx:if="{{hasToken || !registrationRequired}}">
+    <view class="eyebrow">PROFILE</view>
+    <view class="title">我的</view>
+    <view class="subtitle">查看玩家资料、当前雀庄和段位状态。</view>
+  </block>
 
   <view wx:if="{{loading}}" class="state-card card">
     <view class="state-title">正在读取玩家资料…</view>
+  </view>
+
+  <view wx:elif="{{!hasToken && registrationRequired}}" class="state-card registration-card card">
+    <view class="success-mark">✓</view>
+    <view class="state-title">{{legacyMode ? "认领历史玩家档案" : "设置玩家资料"}}</view>
+    <view class="state-copy">
+      {{legacyMode ? "请输入以前在雀庄登记的手机号，系统会匹配原有段位资料。" : "微信身份验证成功。玩家 ID 设置后只能由工作人员修改。"}}
+    </view>
+
+    <view class="registration-form">
+      <view wx:if="{{errorMessage}}" class="inline-error">{{errorMessage}}</view>
+      <view wx:if="{{!legacyMode}}" class="form-field">
+        <view class="field-label">玩家 ID</view>
+        <input
+          class="text-input"
+          maxlength="16"
+          placeholder="2～16 位中英文、数字或下划线"
+          value="{{playerId}}"
+          bindinput="handlePlayerIdInput"
+        />
+      </view>
+
+      <view class="form-field">
+        <view class="field-label">{{legacyMode ? "原登记手机号" : "手机号"}}</view>
+        <input
+          class="text-input"
+          type="number"
+          maxlength="11"
+          placeholder="请输入 11 位手机号"
+          value="{{phone}}"
+          bindinput="handlePhoneInput"
+        />
+      </view>
+
+      <view class="form-field">
+        <view class="field-label">当前雀庄</view>
+        <picker
+          mode="selector"
+          range="{{venues}}"
+          range-key="name"
+          value="{{selectedVenueIndex}}"
+          bindchange="handleVenueChange"
+        >
+          <view class="picker-field {{!venueSelected ? 'placeholder' : ''}}">
+            {{!venueSelected ? "请选择雀庄" : venues[selectedVenueIndex].name}}
+          </view>
+        </picker>
+      </view>
+
+      <view class="privacy-copy">
+        {{legacyMode ? "手机号只用于匹配历史档案。工作人员确认前，不会正式绑定。" : "手机号仅用于后台识别和查找，不发送短信；提交前请确认准确无误。"}}
+      </view>
+
+      <button
+        wx:if="{{!legacyMode}}"
+        class="primary-button registration-button"
+        loading="{{registering}}"
+        disabled="{{registering}}"
+        bindtap="handleNewPlayerRegistration"
+      >
+        我是新玩家
+      </button>
+      <button
+        wx:else
+        class="primary-button registration-button"
+        loading="{{registering}}"
+        disabled="{{registering}}"
+        bindtap="handleSubmitLegacyClaim"
+      >
+        提交
+      </button>
+      <view wx:if="{{!legacyMode}}" class="legacy-link" bindtap="handleLegacyPlayerRegistration">已有历史段位？点这里</view>
+    </view>
   </view>
 
   <view wx:elif="{{errorMessage}}" class="state-card card error-card">
     <view class="state-title">暂时无法加载</view>
     <view class="state-copy">{{errorMessage}}</view>
     <button class="secondary-button" bindtap="handleRetry">重新加载</button>
-  </view>
-
-  <view wx:elif="{{!hasToken && registrationRequired}}" class="state-card card">
-    <view class="success-mark">✓</view>
-    <view class="state-title">微信身份验证成功</view>
-    <view class="state-copy">这是一个尚未注册的微信账号。下一步将继续设置玩家 ID、手机号、当前雀庄和新老玩家状态。</view>
   </view>
 
   <view wx:elif="{{!hasToken}}" class="state-card card">
@@ -30,10 +118,50 @@
     >
       微信一键登录 / 注册
     </button>
-    <view class="local-test-copy">本地开发仍可使用 Console 中的演示令牌。</view>
   </view>
 
   <block wx:elif="{{me}}">
+    <view wx:if="{{me.status === 'PENDING_LEGACY_RATING'}}" class="waiting-card card">
+      <view class="waiting-mark">待</view>
+      <view class="state-title">等待工作人员确认历史档案</view>
+      <view class="state-copy">系统已经匹配到历史资料，工作人员当面确认后会自动绑定段位和手机号。当前无法参加对局，本页每 5 秒自动检查一次。</view>
+      <button
+        wx:if="{{!showRecoveryForm}}"
+        class="secondary-button"
+        bindtap="handleUseDefaultRating"
+      >
+        我选错了，按新玩家开始
+      </button>
+      <view wx:else class="recovery-form">
+        <view class="recovery-title">改为新玩家</view>
+        <view class="state-copy">请填写新的玩家 ID 和本人手机号。历史档案中已登记的手机号不能用于新玩家注册。</view>
+        <input
+          class="text-input"
+          maxlength="16"
+          placeholder="新的玩家 ID"
+          value="{{recoveryPlayerId}}"
+          bindinput="handleRecoveryPlayerIdInput"
+        />
+        <input
+          class="text-input recovery-input"
+          type="number"
+          maxlength="11"
+          placeholder="本人手机号"
+          value="{{recoveryPhone}}"
+          bindinput="handleRecoveryPhoneInput"
+        />
+        <button
+          class="primary-button recovery-button"
+          loading="{{restoringAsNew}}"
+          disabled="{{restoringAsNew}}"
+          bindtap="handleConfirmRecovery"
+        >
+          确认按新玩家开始
+        </button>
+        <view class="subtle-action" bindtap="handleCancelRecovery">取消</view>
+      </view>
+    </view>
+
     <view class="identity-card card">
       <view class="identity-row">
         <view>
@@ -44,12 +172,12 @@
       </view>
 
       <view class="detail-row">
-        <view class="field-label">已绑定手机号</view>
-        <view class="field-value">{{me.phone || "暂未绑定"}}</view>
-      </view>
-      <view class="detail-row">
         <view class="field-label">当前雀庄</view>
         <view class="field-value">{{me.current_venue ? me.current_venue.name : "暂未选择"}}</view>
+      </view>
+      <view class="detail-row">
+        <view class="field-label">绑定手机号</view>
+        <view class="field-value">{{me.phone || "确认历史档案后绑定"}}</view>
       </view>
     </view>
 
@@ -75,10 +203,6 @@
       </view>
     </view>
 
-    <button class="logout-button" bindtap="handleLogout">退出本地测试登录</button>
+    <button class="logout-button" bindtap="handleLogout">退出登录</button>
   </block>
-
-  <view class="development-note">
-    登录凭证仅由后端安全交换，小程序不会保存 AppSecret。
-  </view>
 </view>

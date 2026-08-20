@@ -4,7 +4,9 @@ from accounts.api_views import (
     CurrentVenueAPIView,
     MeAPIView,
     PlayerSearchAPIView,
+    UseDefaultRatingAPIView,
     WeChatLoginAPIView,
+    WeChatRegistrationAPIView,
 )
 from matches.api_views import (
     CurrentMatchAPIView,
@@ -19,8 +21,18 @@ from venues.api_views import VenueListAPIView
 
 urlpatterns = [
     path("auth/wechat/login/", WeChatLoginAPIView.as_view(), name="wechat-login"),
+    path(
+        "auth/wechat/register/",
+        WeChatRegistrationAPIView.as_view(),
+        name="wechat-register",
+    ),
     path("venues/", VenueListAPIView.as_view(), name="venue-list"),
     path("me/", MeAPIView.as_view(), name="player-me"),
+    path(
+        "me/use-default-rating/",
+        UseDefaultRatingAPIView.as_view(),
+        name="player-use-default-rating",
+    ),
     path(
         "me/current-venue/",
         CurrentVenueAPIView.as_view(),

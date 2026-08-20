@@ -15,7 +15,13 @@ from accounts.serializers import (
     CurrentVenueUpdateSerializer,
     MeSerializer,
     PlayerSummarySerializer,
+    UseDefaultRatingSerializer,
     WeChatLoginSerializer,
+    WeChatRegistrationSerializer,
+)
+from accounts.services import (
+    abandon_legacy_claim_and_use_defaults,
+    complete_wechat_registration,
 )
 from accounts.wechat import exchange_login_code
 
@@ -62,6 +68,31 @@ class WeChatLoginAPIView(APIView):
         )
 
 
+class WeChatRegistrationAPIView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def post(self, request):
+        serializer = WeChatRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        player, access_token = complete_wechat_registration(
+            **serializer.validated_data
+        )
+        player = Player.objects.select_related(
+            "current_venue",
+            "rating_profile",
+            "statistics",
+        ).get(pk=player.pk)
+        return Response(
+            {
+                "registered": True,
+                "access_token": access_token,
+                "player": MeSerializer(player).data,
+            },
+            status=201,
+        )
+
+
 class PlayerAuthenticatedAPIView(APIView):
     authentication_classes = (PlayerTokenAuthentication,)
 
@@ -76,6 +107,22 @@ class MeAPIView(PlayerAuthenticatedAPIView):
             )
             .get(pk=request.user.pk)
         )
+        return Response(MeSerializer(player).data)
+
+
+class UseDefaultRatingAPIView(PlayerAuthenticatedAPIView):
+    def post(self, request):
+        serializer = UseDefaultRatingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        player = abandon_legacy_claim_and_use_defaults(
+            player=request.user,
+            **serializer.validated_data,
+        )
+        player = Player.objects.select_related(
+            "current_venue",
+            "rating_profile",
+            "statistics",
+        ).get(pk=player.pk)
         return Response(MeSerializer(player).data)
 
 

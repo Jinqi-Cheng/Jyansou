@@ -1,16 +1,10 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from accounts.models import Player
+from accounts.models import Player, phone_validator, player_id_validator
 from ratings.serializers import PlayerStatisticsSerializer, RatingProfileSerializer
 from venues.models import Venue
 from venues.serializers import VenueSerializer
-
-
-def mask_phone(phone):
-    if not phone or len(phone) < 7:
-        return phone
-    return f"{phone[:3]}****{phone[-4:]}"
 
 
 class PlayerSummarySerializer(serializers.ModelSerializer):
@@ -21,6 +15,57 @@ class PlayerSummarySerializer(serializers.ModelSerializer):
 
 class WeChatLoginSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=128, trim_whitespace=True)
+
+
+class WeChatRegistrationSerializer(serializers.Serializer):
+    registration_token = serializers.CharField(max_length=128, trim_whitespace=True)
+    player_id = serializers.CharField(
+        min_length=2,
+        max_length=16,
+        trim_whitespace=True,
+        validators=(player_id_validator,),
+        required=False,
+        allow_blank=True,
+    )
+    phone = serializers.CharField(
+        min_length=11,
+        max_length=11,
+        trim_whitespace=True,
+        validators=(phone_validator,),
+    )
+    venue_id = serializers.PrimaryKeyRelatedField(
+        source="venue",
+        queryset=Venue.objects.filter(status=Venue.Status.ACTIVE),
+    )
+    is_legacy_player = serializers.BooleanField()
+
+    def validate(self, attrs):
+        if not attrs["is_legacy_player"] and not attrs.get("player_id"):
+            raise serializers.ValidationError(
+                {"player_id": "新玩家需要先设置玩家 ID。"}
+            )
+        return attrs
+
+
+class UseDefaultRatingSerializer(serializers.Serializer):
+    player_id = serializers.CharField(
+        min_length=2,
+        max_length=16,
+        trim_whitespace=True,
+        validators=(player_id_validator,),
+    )
+    phone = serializers.CharField(
+        min_length=11,
+        max_length=11,
+        trim_whitespace=True,
+        validators=(phone_validator,),
+    )
+
+
+def mask_phone(phone):
+    if not phone:
+        return None
+    return f"{phone[:3]}****{phone[-4:]}"
 
 
 class MeSerializer(serializers.ModelSerializer):
@@ -43,7 +88,6 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_phone(self, obj):
         return mask_phone(obj.phone)
-
 
 class CurrentVenueUpdateSerializer(serializers.Serializer):
     venue_id = serializers.PrimaryKeyRelatedField(

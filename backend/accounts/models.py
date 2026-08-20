@@ -6,14 +6,21 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
+from ratings.rules import RANK_CHOICES, rank_pt_validation_error
 from venues.models import Venue
 
 
 player_id_validator = RegexValidator(
     regex=r"^[\w]{2,16}$",
     message="玩家 ID 只能包含中英文、数字和下划线，长度为 2～16 个字符。",
+)
+
+phone_validator = RegexValidator(
+    regex=r"^1[3-9]\d{9}$",
+    message="请输入正确的 11 位中国大陆手机号。",
 )
 
 
@@ -58,10 +65,12 @@ class Player(models.Model):
     )
     phone = models.CharField(
         "绑定手机号",
-        max_length=20,
+        max_length=11,
         unique=True,
         null=True,
         blank=True,
+        validators=(phone_validator,),
+        help_text="用于后台查找玩家和匹配历史档案，不用于短信验证或通知。",
     )
     current_venue = models.ForeignKey(
         Venue,
@@ -92,6 +101,12 @@ class Player(models.Model):
         ordering = ("player_id",)
         indexes = [
             models.Index(fields=("status", "current_venue")),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("player_id"),
+                name="unique_player_id_case_insensitive",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -127,6 +142,8 @@ class Player(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
+        if self.phone:
+            self.phone = self.phone.strip()
         previous_venue_id = None
         if self.pk:
             previous_venue_id = (
@@ -142,6 +159,114 @@ class Player(models.Model):
             )
             if membership.pk:
                 membership.save(update_fields=("last_selected_at",))
+
+
+class LegacyPlayerRecord(models.Model):
+    class ClaimStatus(models.TextChoices):
+        UNCLAIMED = "UNCLAIMED", "未认领"
+        PENDING = "PENDING", "待工作人员确认"
+        CLAIMED = "CLAIMED", "已认领"
+
+    player_id = models.CharField(
+        "历史玩家 ID",
+        max_length=16,
+        unique=True,
+        validators=(player_id_validator,),
+        help_text="老玩家原有的玩家 ID；认领成功后继续使用此 ID。",
+    )
+    phone = models.CharField(
+        "历史登记手机号",
+        max_length=11,
+        unique=True,
+        validators=(phone_validator,),
+    )
+    source_venue = models.ForeignKey(
+        Venue,
+        verbose_name="档案来源雀庄",
+        on_delete=models.PROTECT,
+        related_name="legacy_player_records",
+    )
+    current_rank = models.CharField(
+        "当前段位",
+        max_length=50,
+        choices=RANK_CHOICES,
+        help_text="请从谷喵雀庄助手 v1.0 的固定段位中选择。",
+    )
+    current_pt = models.IntegerField(
+        "当前 PT",
+        null=True,
+        blank=True,
+        help_text="天凤位不再计算 PT，应留空。",
+    )
+    current_r = models.DecimalField("当前 R 值", max_digits=8, decimal_places=2)
+    r_calculation_matches = models.PositiveIntegerField(
+        "R 计算对局数",
+        default=0,
+        help_text="如果旧数据没有该值，可暂填 0，导入前建议向雀庄确认。",
+    )
+    claim_status = models.CharField(
+        "认领状态",
+        max_length=20,
+        choices=ClaimStatus.choices,
+        default=ClaimStatus.UNCLAIMED,
+        db_index=True,
+    )
+    claimed_player = models.OneToOneField(
+        Player,
+        verbose_name="申请认领的玩家",
+        on_delete=models.PROTECT,
+        related_name="legacy_record",
+        null=True,
+        blank=True,
+    )
+    confirmed_by = models.ForeignKey(
+        User,
+        verbose_name="确认人",
+        on_delete=models.PROTECT,
+        related_name="confirmed_legacy_player_records",
+        null=True,
+        blank=True,
+    )
+    confirmed_at = models.DateTimeField("确认时间", null=True, blank=True)
+    created_at = models.DateTimeField("录入时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        verbose_name = "历史玩家档案"
+        verbose_name_plural = "历史玩家档案"
+        ordering = ("player_id",)
+        constraints = [
+            models.UniqueConstraint(
+                Lower("player_id"),
+                name="unique_legacy_player_id_case_insensitive",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("source_venue", "claim_status")),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player_id} · {self.get_claim_status_display()}"
+
+    def clean(self) -> None:
+        super().clean()
+        errors = {}
+        rank_pt_error = rank_pt_validation_error(self.current_rank, self.current_pt)
+        if rank_pt_error:
+            errors["current_pt"] = rank_pt_error
+        if self.claim_status == self.ClaimStatus.UNCLAIMED and self.claimed_player_id:
+            errors["claimed_player"] = "未认领档案不能关联玩家。"
+        if self.claim_status != self.ClaimStatus.UNCLAIMED and not self.claimed_player_id:
+            errors["claimed_player"] = "待确认或已认领档案必须关联玩家。"
+        if self.claim_status == self.ClaimStatus.CLAIMED and not self.confirmed_by_id:
+            errors["confirmed_by"] = "已认领档案必须记录确认人。"
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.player_id = self.player_id.strip()
+        self.phone = self.phone.strip()
+        super().save(*args, **kwargs)
 
 
 class WeChatIdentity(models.Model):

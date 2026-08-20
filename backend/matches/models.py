@@ -5,6 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.models import Player, User
+from ratings.rules import RULESET_CODE, RULESET_VERSION
 from venues.models import Venue
 
 
@@ -37,13 +38,13 @@ class Match(models.Model):
     ruleset_code = models.CharField(
         "规则代码",
         max_length=50,
-        default="TENHOU_OFFLINE",
+        default=RULESET_CODE,
     )
     ruleset_version = models.CharField(
         "规则版本",
         max_length=30,
-        default="draft-1",
-        help_text="计分公式确定前使用临时版本；结算时必须保留所用版本。",
+        default=RULESET_VERSION,
+        help_text="结算时必须永久保留该场对局所用的规则版本。",
     )
     started_at = models.DateTimeField("开始时间", default=timezone.now)
     completed_at = models.DateTimeField("结束时间", null=True, blank=True)

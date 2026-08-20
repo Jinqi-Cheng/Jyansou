@@ -1,7 +1,9 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from accounts.models import Player, User
 from matches.models import Match
+from ratings.rules import RANK_CHOICES, rank_pt_validation_error
 
 
 class RatingProfile(models.Model):
@@ -14,9 +16,14 @@ class RatingProfile(models.Model):
     rating_system = models.CharField(
         "段位体系",
         max_length=50,
-        default="RIICHI_MAHJONG_LEAGUE",
+        default="GUMIAO_RIICHI",
     )
-    initial_rank = models.CharField("初始段位", max_length=50, blank=True)
+    initial_rank = models.CharField(
+        "初始段位",
+        max_length=50,
+        choices=RANK_CHOICES,
+        blank=True,
+    )
     initial_pt = models.IntegerField("初始 PT", null=True, blank=True)
     initial_r = models.DecimalField(
         "初始 R 值",
@@ -25,7 +32,12 @@ class RatingProfile(models.Model):
         null=True,
         blank=True,
     )
-    current_rank = models.CharField("当前段位", max_length=50, blank=True)
+    current_rank = models.CharField(
+        "当前段位",
+        max_length=50,
+        choices=RANK_CHOICES,
+        blank=True,
+    )
     current_pt = models.IntegerField("当前 PT", null=True, blank=True)
     current_r = models.DecimalField(
         "当前 R 值",
@@ -33,6 +45,11 @@ class RatingProfile(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
+    )
+    r_calculation_matches = models.PositiveIntegerField(
+        "R 计算对局数",
+        default=0,
+        help_text="仅用于 R 值 K 系数；与系统内实际完成的总对局数分开记录。",
     )
     initialized_by = models.ForeignKey(
         User,
@@ -54,17 +71,35 @@ class RatingProfile(models.Model):
         rank = self.current_rank or "未设置"
         return f"{self.player.player_id} · {rank}"
 
+    def clean(self):
+        super().clean()
+        errors = {}
+        initial_error = rank_pt_validation_error(
+            self.initial_rank,
+            self.initial_pt,
+            allow_empty=True,
+        )
+        current_error = rank_pt_validation_error(
+            self.current_rank,
+            self.current_pt,
+            allow_empty=True,
+        )
+        if initial_error:
+            errors["initial_pt"] = initial_error
+        if current_error:
+            errors["current_pt"] = current_error
+        if errors:
+            raise ValidationError(errors)
+
     @property
     def is_initialized(self) -> bool:
-        return all(
-            (
-                self.initial_rank,
-                self.initial_pt is not None,
-                self.initial_r is not None,
-                self.current_rank,
-                self.current_pt is not None,
-                self.current_r is not None,
-            )
+        return bool(
+            self.initial_rank
+            and self.initial_r is not None
+            and self.current_rank
+            and self.current_r is not None
+            and rank_pt_validation_error(self.initial_rank, self.initial_pt) is None
+            and rank_pt_validation_error(self.current_rank, self.current_pt) is None
         )
 
 

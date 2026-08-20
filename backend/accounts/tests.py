@@ -2,9 +2,12 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from accounts.models import (
+    LegacyPlayerRecord,
     Player,
     PlayerAccessToken,
     PlayerVenueMembership,
@@ -12,6 +15,7 @@ from accounts.models import (
     WeChatIdentity,
     WeChatRegistrationSession,
 )
+from accounts.services import confirm_legacy_player_claim
 from audit.models import AuditLog
 from matches.models import Match, MatchParticipant
 from ratings.models import PlayerStatistics, RatingProfile, RatingTransaction
@@ -84,6 +88,44 @@ class PlayerModelTests(TestCase):
             players[0].full_clean()
 
 
+class LegacyPlayerRecordModelTests(TestCase):
+    def setUp(self):
+        self.venue = Venue.objects.create(name="历史档案校验店", code="legacy-validation")
+
+    def build_record(self, **overrides):
+        values = {
+            "player_id": "历史校验玩家",
+            "phone": "13900000031",
+            "source_venue": self.venue,
+            "current_rank": "五段",
+            "current_pt": 1200,
+            "current_r": Decimal("1850.00"),
+        }
+        values.update(overrides)
+        return LegacyPlayerRecord(**values)
+
+    def test_rank_field_uses_all_fixed_rule_choices(self):
+        choices = dict(LegacyPlayerRecord._meta.get_field("current_rank").choices)
+
+        self.assertEqual(len(choices), 21)
+        self.assertEqual(choices["新人"], "新人")
+        self.assertEqual(choices["天凤位"], "天凤位")
+
+    def test_rank_pt_must_stay_below_promotion_requirement(self):
+        record = self.build_record(current_rank="五段", current_pt=2000)
+
+        with self.assertRaisesMessage(ValidationError, "必须小于升段要求 2000"):
+            record.full_clean()
+
+    def test_tenhou_rank_requires_blank_pt(self):
+        valid_record = self.build_record(current_rank="天凤位", current_pt=None)
+        invalid_record = self.build_record(current_rank="天凤位", current_pt=0)
+
+        valid_record.full_clean()
+        with self.assertRaisesMessage(ValidationError, "天凤位不再计算 PT"):
+            invalid_record.full_clean()
+
+
 class PlayerApiTests(TestCase):
     def setUp(self):
         self.venue_a = Venue.objects.create(name="A 店", code="api-venue-a")
@@ -106,6 +148,18 @@ class PlayerApiTests(TestCase):
         self.assertEqual(response.json()["current_venue"]["id"], self.venue_b.pk)
         self.player.refresh_from_db()
         self.assertEqual(self.player.current_venue, self.venue_b)
+
+    def test_me_api_returns_only_masked_phone(self):
+        self.player.phone = "13800000001"
+        self.player.save(update_fields=("phone", "updated_at"))
+
+        response = self.client.get(
+            reverse("player-me"),
+            HTTP_AUTHORIZATION=f"Bearer {self.raw_token}",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["phone"], "138****0001")
 
     @patch("accounts.api_views.exchange_login_code")
     def test_existing_wechat_player_receives_access_token(self, exchange_code):
@@ -191,6 +245,328 @@ class PlayerApiTests(TestCase):
         self.assertIn("已停用", response.json()["error"]["message"])
 
 
+class WeChatRegistrationApiTests(TestCase):
+    def setUp(self):
+        self.venue = Venue.objects.create(name="注册测试店", code="register-venue")
+
+    def issue_registration(self, *, openid="registration-openid"):
+        _, raw_token = WeChatRegistrationSession.issue(openid=openid)
+        return raw_token
+
+    def register(self, raw_token, **overrides):
+        payload = {
+            "registration_token": raw_token,
+            "player_id": "新玩家_01",
+            "phone": "13800000011",
+            "venue_id": self.venue.pk,
+            "is_legacy_player": False,
+            **overrides,
+        }
+        return self.client.post(
+            reverse("wechat-register"),
+            data=payload,
+            content_type="application/json",
+        )
+
+    def test_new_player_registration_creates_complete_default_profile(self):
+        raw_token = self.issue_registration()
+
+        response = self.register(raw_token)
+
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertTrue(body["registered"])
+        self.assertEqual(body["player"]["phone"], "138****0011")
+        player = Player.objects.get(player_id="新玩家_01")
+        self.assertEqual(player.phone, "13800000011")
+        self.assertEqual(player.status, Player.Status.ACTIVE)
+        self.assertEqual(
+            player.initialization_source,
+            Player.InitializationSource.NEW_PLAYER_DEFAULT,
+        )
+        self.assertEqual(player.current_venue, self.venue)
+        self.assertEqual(player.rating_profile.current_rank, "新人")
+        self.assertEqual(player.rating_profile.rating_system, "GUMIAO_RIICHI")
+        self.assertEqual(player.rating_profile.current_pt, 0)
+        self.assertEqual(player.rating_profile.current_r, Decimal("1500.00"))
+        self.assertEqual(player.rating_profile.r_calculation_matches, 0)
+        self.assertTrue(
+            WeChatIdentity.objects.filter(
+                player=player,
+                openid="registration-openid",
+            ).exists()
+        )
+        self.assertTrue(
+            RatingTransaction.objects.filter(
+                player=player,
+                event_type=RatingTransaction.EventType.INITIAL_DEFAULT,
+                ruleset_version="GM-RIICHI-4P-HANCHAN-V1",
+            ).exists()
+        )
+        self.assertTrue(
+            PlayerAccessToken.objects.filter(
+                player=player,
+                token_hash=PlayerAccessToken.hash_token(body["access_token"]),
+            ).exists()
+        )
+        self.assertFalse(
+            WeChatRegistrationSession.objects.get(
+                openid="registration-openid"
+            ).is_active
+        )
+
+    def test_legacy_player_matches_preloaded_record_and_waits_for_confirmation(self):
+        record = LegacyPlayerRecord.objects.create(
+            player_id="老玩家_01",
+            phone="13900000011",
+            source_venue=self.venue,
+            current_rank="五段",
+            current_pt=1000,
+            current_r=Decimal("1850.00"),
+            r_calculation_matches=400,
+        )
+        response = self.register(
+            self.issue_registration(openid="legacy-openid"),
+            player_id="",
+            phone="13900000011",
+            is_legacy_player=True,
+        )
+
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(body["player"]["status"], Player.Status.PENDING_LEGACY_RATING)
+        player = Player.objects.get(player_id="老玩家_01")
+        self.assertIsNone(player.phone)
+        self.assertFalse(player.rating_profile.is_initialized)
+        self.assertEqual(
+            player.initialization_source,
+            Player.InitializationSource.UNSET,
+        )
+        record.refresh_from_db()
+        self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.PENDING)
+        self.assertEqual(record.claimed_player, player)
+
+    def test_waiting_legacy_player_can_recover_as_new_player(self):
+        record = LegacyPlayerRecord.objects.create(
+            player_id="误选历史玩家",
+            phone="13900000012",
+            source_venue=self.venue,
+            current_rank="三段",
+            current_pt=500,
+            current_r=Decimal("1650.00"),
+        )
+        response = self.register(
+            self.issue_registration(openid="mistake-openid"),
+            player_id="",
+            phone="13900000012",
+            is_legacy_player=True,
+        )
+
+        recovery = self.client.post(
+            reverse("player-use-default-rating"),
+            data={"player_id": "真正的新玩家", "phone": "13800000012"},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {response.json()['access_token']}",
+        )
+
+        self.assertEqual(recovery.status_code, 200)
+        self.assertEqual(recovery.json()["status"], Player.Status.ACTIVE)
+        player = Player.objects.get(player_id="真正的新玩家")
+        self.assertEqual(player.phone, "13800000012")
+        self.assertEqual(player.rating_profile.current_rank, "新人")
+        self.assertEqual(
+            player.initialization_source,
+            Player.InitializationSource.NEW_PLAYER_DEFAULT,
+        )
+        record.refresh_from_db()
+        self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.UNCLAIMED)
+        self.assertIsNone(record.claimed_player)
+
+    def test_legacy_registration_requires_preloaded_unclaimed_record(self):
+        response = self.register(
+            self.issue_registration(openid="unknown-legacy-openid"),
+            player_id="",
+            phone="13900000013",
+            is_legacy_player=True,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("未找到", response.json()["error"]["message"])
+        self.assertFalse(Player.objects.exists())
+
+    def test_new_player_is_redirected_when_phone_has_legacy_record(self):
+        LegacyPlayerRecord.objects.create(
+            player_id="应走历史入口",
+            phone="13900000014",
+            source_venue=self.venue,
+            current_rank="二段",
+            current_pt=300,
+            current_r=Decimal("1580.00"),
+        )
+
+        response = self.register(
+            self.issue_registration(openid="legacy-phone-as-new"),
+            phone="13900000014",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("历史档案", response.json()["error"]["message"])
+        self.assertFalse(Player.objects.exists())
+
+    def test_registration_token_is_single_use(self):
+        raw_token = self.issue_registration(openid="single-use-openid")
+        first = self.register(raw_token, player_id="单次注册_A")
+        second = self.register(raw_token, player_id="单次注册_B")
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+        self.assertIn("已过期或已使用", second.json()["error"]["message"])
+        self.assertEqual(
+            second.json()["error"]["code"],
+            "registration_session_invalid",
+        )
+
+    def test_player_id_is_unique_ignoring_letter_case(self):
+        Player.objects.create(player_id="Gumiao", current_venue=self.venue)
+
+        response = self.register(
+            self.issue_registration(openid="duplicate-id-openid"),
+            player_id="gumiao",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("已被使用", response.json()["error"]["message"])
+
+    def test_phone_cannot_be_bound_to_two_new_players(self):
+        Player.objects.create(
+            player_id="已有手机号玩家",
+            phone="13800000011",
+            current_venue=self.venue,
+        )
+
+        response = self.register(
+            self.issue_registration(openid="duplicate-phone-openid"),
+            player_id="另一个新玩家",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("手机号", response.json()["error"]["message"])
+
+    def test_inactive_venue_cannot_be_selected(self):
+        inactive_venue = Venue.objects.create(
+            name="停用店",
+            code="inactive-register-venue",
+            status=Venue.Status.INACTIVE,
+        )
+
+        response = self.register(
+            self.issue_registration(openid="inactive-venue-openid"),
+            venue_id=inactive_venue.pk,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Player.objects.filter(player_id="新玩家_01").exists())
+
+
+class LegacyRatingAdminTests(TestCase):
+    def test_staff_confirmation_copies_preloaded_values_and_activates_player(self):
+        venue = Venue.objects.create(name="认领确认测试店", code="claim-confirm")
+        staff = User.objects.create_user(
+            username="claim-staff",
+            password="test-password",
+            venue=venue,
+            is_staff=True,
+        )
+        player = Player.objects.create(
+            player_id="预录老玩家",
+            current_venue=venue,
+            status=Player.Status.PENDING_LEGACY_RATING,
+        )
+        record = LegacyPlayerRecord.objects.create(
+            player_id="预录老玩家",
+            phone="13900000021",
+            source_venue=venue,
+            current_rank="六段",
+            current_pt=1200,
+            current_r=Decimal("1900.00"),
+            r_calculation_matches=500,
+            claim_status=LegacyPlayerRecord.ClaimStatus.PENDING,
+            claimed_player=player,
+        )
+
+        confirm_legacy_player_claim(legacy_record=record, confirmed_by=staff)
+
+        player.refresh_from_db()
+        player.rating_profile.refresh_from_db()
+        record.refresh_from_db()
+        self.assertEqual(player.status, Player.Status.ACTIVE)
+        self.assertEqual(player.phone, "13900000021")
+        self.assertEqual(player.rating_profile.current_rank, "六段")
+        self.assertEqual(player.rating_profile.current_pt, 1200)
+        self.assertEqual(player.rating_profile.current_r, Decimal("1900.00"))
+        self.assertEqual(player.rating_profile.r_calculation_matches, 500)
+        self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.CLAIMED)
+        self.assertEqual(record.confirmed_by, staff)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                player=player,
+                action=AuditLog.Action.CONFIRM_LEGACY_CLAIM,
+            ).exists()
+        )
+
+    def test_staff_initialization_activates_waiting_player(self):
+        venue = Venue.objects.create(name="老玩家测试店", code="legacy-admin")
+        staff = User.objects.create_user(
+            username="legacy-staff",
+            password="test-password",
+            venue=venue,
+            is_staff=True,
+        )
+        player = Player.objects.create(
+            player_id="等待录入玩家",
+            current_venue=venue,
+            status=Player.Status.PENDING_LEGACY_RATING,
+        )
+        profile = player.rating_profile
+        profile.initial_rank = "五段"
+        profile.initial_pt = 1000
+        profile.initial_r = Decimal("1850.00")
+        profile.current_rank = "五段"
+        profile.current_pt = 1000
+        profile.current_r = Decimal("1850.00")
+        profile.r_calculation_matches = 400
+        request = RequestFactory().post("/admin/ratings/ratingprofile/")
+        request.user = staff
+        form = SimpleNamespace(
+            changed_data=[
+                "initial_rank",
+                "initial_pt",
+                "initial_r",
+                "current_rank",
+                "current_pt",
+                "current_r",
+                "r_calculation_matches",
+            ]
+        )
+
+        admin.site._registry[RatingProfile].save_model(
+            request,
+            profile,
+            form,
+            change=True,
+        )
+
+        player.refresh_from_db()
+        profile.refresh_from_db()
+        self.assertEqual(player.status, Player.Status.ACTIVE)
+        self.assertEqual(
+            player.initialization_source,
+            Player.InitializationSource.STAFF_LEGACY_ENTRY,
+        )
+        self.assertEqual(profile.initialized_by, staff)
+        self.assertIsNotNone(profile.initialized_at)
+
+
 class PlayerAdminScopeTests(TestCase):
     def setUp(self):
         self.venue_a = Venue.objects.create(
@@ -267,6 +643,7 @@ class PlayerAdminScopeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "谷喵雀庄助手运营后台")
         self.assertContains(response, "玩家")
+        self.assertContains(response, "历史玩家档案")
         self.assertContains(response, "对局")
         self.assertContains(response, "玩家段位")
         self.assertContains(response, "审计日志")

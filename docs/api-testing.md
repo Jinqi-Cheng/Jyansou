@@ -136,7 +136,7 @@ $result | ConvertTo-Json -Depth 8
 - 四名玩家顺位为 1～4；
 - `rating_calculation_status` 为 `PENDING_RULESET`。
 
-最后一项表示分数和顺位已经记录，但 PT、段位和 R 值公式尚未确定。
+最后一项表示当前接口已经记录分数和非同点顺位；正式规则虽已冻结为 v1.0，但完整 PT、段位、R 值及同点结算引擎将在下一开发阶段接入。
 
 可以把任意一个分数改成错误值，验证总分不等于 `100000` 时接口会拒绝提交。
 
@@ -161,9 +161,11 @@ Invoke-RestMethod `
 | 方法 | 地址 | 用途 |
 | --- | --- | --- |
 | POST | `/api/v1/auth/wechat/login/` | 使用 `wx.login` code 登录或取得短期注册票据 |
+| POST | `/api/v1/auth/wechat/register/` | 使用注册票据完成新玩家资料或按手机号认领历史档案 |
 | GET | `/api/v1/health/` | 后端健康检查 |
 | GET | `/api/v1/venues/` | 可选择的雀庄 |
 | GET | `/api/v1/me/` | 当前玩家信息 |
+| POST | `/api/v1/me/use-default-rating/` | 等待中的老玩家填写新 ID、手机号并恢复为新玩家默认值 |
 | PUT / PATCH | `/api/v1/me/current-venue/` | 切换当前雀庄；小程序使用 PUT |
 | GET | `/api/v1/players/?keyword=` | 搜索同雀庄玩家 |
 | POST | `/api/v1/matches/` | 创建对局 |

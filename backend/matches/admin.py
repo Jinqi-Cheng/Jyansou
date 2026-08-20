@@ -70,6 +70,8 @@ class MatchParticipantInline(admin.TabularInline):
         return False
 
     def get_readonly_fields(self, request, obj=None):
+        if obj and obj.status != Match.Status.IN_PROGRESS:
+            return ("seat", "player", "final_score", "rank", "pt_delta", "r_delta")
         if request.user.is_superuser:
             return self.readonly_fields
         return ("seat", "player", "rank", "pt_delta", "r_delta")

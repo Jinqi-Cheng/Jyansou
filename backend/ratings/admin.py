@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 
 from accounts.admin_scoping import VenueStaffAdminMixin, scope_to_staff_venue
-from accounts.models import Player
+from accounts.models import LegacyPlayerRecord, Player
 from audit.models import AuditLog
 from audit.services import record_admin_change
 from matches.models import Match
@@ -16,6 +16,7 @@ class RatingProfileAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         "current_rank",
         "current_pt",
         "current_r",
+        "r_calculation_matches",
         "initialized_by",
         "initialized_at",
     )
@@ -23,6 +24,26 @@ class RatingProfileAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     search_fields = ("player__player_id", "=player__phone")
     autocomplete_fields = ("player",)
     readonly_fields = ("initialized_by", "initialized_at", "created_at", "updated_at")
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = list(super().get_readonly_fields(request, obj))
+        if obj and LegacyPlayerRecord.objects.filter(
+            claimed_player=obj.player,
+            claim_status=LegacyPlayerRecord.ClaimStatus.PENDING,
+        ).exists():
+            readonly_fields.extend(
+                (
+                    "rating_system",
+                    "initial_rank",
+                    "initial_pt",
+                    "initial_r",
+                    "current_rank",
+                    "current_pt",
+                    "current_r",
+                    "r_calculation_matches",
+                )
+            )
+        return tuple(dict.fromkeys(readonly_fields))
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)

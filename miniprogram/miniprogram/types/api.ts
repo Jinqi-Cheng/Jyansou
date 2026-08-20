@@ -28,7 +28,7 @@ export interface PlayerStatistics {
 
 export interface MeResponse {
   player_id: string
-  phone: string
+  phone: string | null
   status: "ACTIVE" | "PENDING_LEGACY_RATING" | "DISABLED"
   initialization_source: "UNSET" | "NEW_PLAYER_DEFAULT" | "STAFF_LEGACY_ENTRY"
   current_venue: Venue | null
@@ -59,3 +59,16 @@ export interface UnregisteredWeChatLoginResponse {
 export type WeChatLoginResponse =
   | RegisteredWeChatLoginResponse
   | UnregisteredWeChatLoginResponse
+
+export interface WeChatRegistrationRequest {
+  registration_token: string
+  player_id?: string
+  phone: string
+  venue_id: number
+  is_legacy_player: boolean
+}
+
+export interface UseDefaultRatingRequest {
+  player_id: string
+  phone: string
+}

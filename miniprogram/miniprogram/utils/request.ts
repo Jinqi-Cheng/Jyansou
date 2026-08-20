@@ -38,7 +38,7 @@ export function request<T>(path: string, options: RequestOptions = {}): Promise<
 
   if (authenticated && !token) {
     return Promise.reject(
-      new ApiRequestError("尚未设置本地测试令牌。", 401, "missing_token"),
+      new ApiRequestError("请先登录。", 401, "missing_token"),
     )
   }
 
@@ -73,7 +73,7 @@ export function request<T>(path: string, options: RequestOptions = {}): Promise<
         reject(
           new ApiRequestError(
             error.errMsg.includes("fail")
-              ? "无法连接本地后端，请确认 Django 已启动。"
+              ? "网络连接失败，请稍后重试。"
               : error.errMsg,
             0,
             "network_error",

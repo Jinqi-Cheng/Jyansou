@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.db.models import Q
+from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from accounts.admin_scoping import (
     SuperuserOnlyAdminMixin,
@@ -8,12 +10,14 @@ from accounts.admin_scoping import (
     scope_to_staff_venue,
 )
 from accounts.models import (
+    LegacyPlayerRecord,
     Player,
     PlayerAccessToken,
     PlayerVenueMembership,
     User,
     WeChatIdentity,
 )
+from accounts.services import confirm_legacy_player_claim
 from audit.models import AuditLog
 from audit.services import record_admin_change
 
@@ -176,6 +180,97 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(LegacyPlayerRecord)
+class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
+    staff_can_add = True
+    list_display = (
+        "player_id",
+        "masked_phone",
+        "source_venue",
+        "current_rank",
+        "current_pt",
+        "current_r",
+        "claim_status",
+        "claimed_player",
+    )
+    list_filter = ("claim_status", "source_venue", "current_rank")
+    search_fields = ("player_id", "=phone", "claimed_player__player_id")
+    autocomplete_fields = ("source_venue",)
+    actions = ("confirm_selected_claims",)
+    readonly_fields = (
+        "claim_status",
+        "claimed_player",
+        "confirmed_by",
+        "confirmed_at",
+        "created_at",
+        "updated_at",
+    )
+    list_select_related = ("source_venue", "claimed_player", "confirmed_by")
+
+    @admin.display(description="历史登记手机号")
+    def masked_phone(self, obj):
+        return f"{obj.phone[:3]}****{obj.phone[-4:]}"
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if request.user.is_superuser:
+            return queryset
+        if not request.user.venue_id:
+            return queryset.none()
+        return queryset.filter(
+            Q(source_venue_id=request.user.venue_id)
+            | Q(claimed_player__current_venue_id=request.user.venue_id)
+        ).distinct()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "source_venue":
+            kwargs["queryset"] = available_venues(request)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            readonly_fields.append("source_venue")
+        if obj and obj.claim_status != LegacyPlayerRecord.ClaimStatus.UNCLAIMED:
+            readonly_fields.extend(("player_id", "phone", "source_venue"))
+        if obj and obj.claim_status == LegacyPlayerRecord.ClaimStatus.CLAIMED:
+            readonly_fields.extend(
+                ("current_rank", "current_pt", "current_r", "r_calculation_matches")
+            )
+        return tuple(dict.fromkeys(readonly_fields))
+
+    def save_model(self, request, obj, form, change):
+        if not request.user.is_superuser:
+            obj.source_venue = request.user.venue
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="确认绑定所选历史档案")
+    def confirm_selected_claims(self, request, queryset):
+        confirmed = 0
+        failed = []
+        for record in queryset:
+            try:
+                confirm_legacy_player_claim(
+                    legacy_record=record,
+                    confirmed_by=request.user,
+                )
+                confirmed += 1
+            except DRFValidationError as exc:
+                failed.append(f"{record.player_id}：{exc.detail}")
+
+        if confirmed:
+            self.message_user(request, f"已确认 {confirmed} 份历史档案认领。")
+        if failed:
+            self.message_user(
+                request,
+                "；".join(failed),
+                level="error",
+            )
 
     def has_delete_permission(self, request, obj=None):
         return False

@@ -1,4 +1,8 @@
-import type { WeChatLoginResponse } from "../types/api"
+import type {
+  RegisteredWeChatLoginResponse,
+  WeChatLoginResponse,
+  WeChatRegistrationRequest,
+} from "../types/api"
 import { request } from "../utils/request"
 
 function getWeChatLoginCode(): Promise<string> {
@@ -23,6 +27,16 @@ export async function loginWithWeChat(): Promise<WeChatLoginResponse> {
   return request<WeChatLoginResponse>("/auth/wechat/login/", {
     method: "POST",
     data: { code },
+    authenticated: false,
+  })
+}
+
+export function registerWithWeChat(
+  registration: WeChatRegistrationRequest,
+): Promise<RegisteredWeChatLoginResponse> {
+  return request<RegisteredWeChatLoginResponse>("/auth/wechat/register/", {
+    method: "POST",
+    data: registration,
     authenticated: false,
   })
 }

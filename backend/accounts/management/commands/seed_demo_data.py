@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from accounts.models import Player, PlayerAccessToken
+from ratings.services import initialize_player_with_defaults
 from venues.models import Venue
 
 
@@ -34,6 +35,8 @@ class Command(BaseCommand):
                     ),
                 },
             )
+            if not player.rating_profile.is_initialized:
+                player = initialize_player_with_defaults(player)
             players.append(player)
 
         _, raw_token = PlayerAccessToken.issue(players[0], lifetime_days=30)
