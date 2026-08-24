@@ -4,6 +4,25 @@ export interface Venue {
   code: string
 }
 
+export type AttendanceStatus = "CHECKED_IN" | "CHECKED_OUT"
+
+export interface VenueVisit {
+  id: number
+  venue: Venue
+  status: AttendanceStatus
+  checked_in_at: string
+  checked_in_at_display: string
+  checked_out_at: string | null
+  checked_out_at_display: string | null
+  duration_minutes: number | null
+  duration_display: string | null
+}
+
+export interface AttendanceResponse {
+  status: AttendanceStatus
+  visit: VenueVisit | null
+}
+
 export interface RatingProfile {
   rating_system: string
   current_rank: string
@@ -32,6 +51,7 @@ export interface MeResponse {
   status: "ACTIVE" | "PENDING_LEGACY_RATING" | "DISABLED"
   initialization_source: "UNSET" | "NEW_PLAYER_DEFAULT" | "STAFF_LEGACY_ENTRY"
   current_venue: Venue | null
+  attendance_status: AttendanceStatus
   rating: RatingProfile
   statistics: PlayerStatistics
 }

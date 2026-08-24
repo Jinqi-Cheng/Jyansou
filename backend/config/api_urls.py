@@ -16,7 +16,12 @@ from matches.api_views import (
     SubmitScoresAPIView,
 )
 from ratings.api_views import StatisticsAPIView
-from venues.api_views import VenueListAPIView
+from venues.api_views import (
+    PlayerAttendanceAPIView,
+    PlayerCheckInAPIView,
+    PlayerCheckOutAPIView,
+    VenueListAPIView,
+)
 
 
 urlpatterns = [
@@ -27,6 +32,9 @@ urlpatterns = [
         name="wechat-register",
     ),
     path("venues/", VenueListAPIView.as_view(), name="venue-list"),
+    path("attendance/", PlayerAttendanceAPIView.as_view(), name="attendance-status"),
+    path("attendance/check-in/", PlayerCheckInAPIView.as_view(), name="attendance-check-in"),
+    path("attendance/check-out/", PlayerCheckOutAPIView.as_view(), name="attendance-check-out"),
     path("me/", MeAPIView.as_view(), name="player-me"),
     path(
         "me/use-default-rating/",

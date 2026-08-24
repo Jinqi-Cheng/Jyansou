@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from accounts.models import Player, User
 from ratings.rules import RULESET_CODE, RULESET_VERSION
-from venues.models import Venue
+from venues.models import Venue, VenueVisit
 
 
 class Match(models.Model):
@@ -88,8 +88,14 @@ class Match(models.Model):
         if identity_changed:
             if self.created_by.status != Player.Status.ACTIVE:
                 errors["created_by"] = "只有状态正常的玩家可以创建对局。"
-            if self.created_by.current_venue_id != self.venue_id:
+            elif self.created_by.current_venue_id != self.venue_id:
                 errors["created_by"] = "开桌人的当前雀庄必须与对局所属雀庄一致。"
+            elif not VenueVisit.objects.filter(
+                player=self.created_by,
+                venue=self.venue,
+                checked_out_at__isnull=True,
+            ).exists():
+                errors["created_by"] = "开桌人尚未在当前雀庄入场。"
             if self.venue.status != Venue.Status.ACTIVE:
                 errors["venue"] = "只能在状态正常的雀庄创建对局。"
         if previous:
@@ -208,7 +214,13 @@ class MatchParticipant(models.Model):
         errors = {}
         if self.player.status != Player.Status.ACTIVE:
             errors["player"] = "只有状态正常的玩家可以参加对局。"
-        if self.player.current_venue_id != self.match.venue_id:
+        elif self.player.current_venue_id != self.match.venue_id:
             errors["player"] = "玩家的当前雀庄必须与对局所属雀庄一致。"
+        elif not VenueVisit.objects.filter(
+            player=self.player,
+            venue=self.match.venue,
+            checked_out_at__isnull=True,
+        ).exists():
+            errors["player"] = "玩家尚未在当前雀庄入场。"
         if errors:
             raise ValidationError(errors)

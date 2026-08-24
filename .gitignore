@@ -19,6 +19,7 @@ project.private.config.json
 
 # Local business data
 match_history.xls
+/test_img/
 
 # Editors and operating systems
 .idea/

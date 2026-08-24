@@ -73,6 +73,7 @@ class MeSerializer(serializers.ModelSerializer):
     current_venue = VenueSerializer(read_only=True)
     rating = RatingProfileSerializer(source="rating_profile", read_only=True)
     statistics = PlayerStatisticsSerializer(read_only=True)
+    attendance_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Player
@@ -82,12 +83,19 @@ class MeSerializer(serializers.ModelSerializer):
             "status",
             "initialization_source",
             "current_venue",
+            "attendance_status",
             "rating",
             "statistics",
         )
 
     def get_phone(self, obj):
         return mask_phone(obj.phone)
+
+    def get_attendance_status(self, obj):
+        is_checked_in = obj.venue_visits.filter(
+            checked_out_at__isnull=True,
+        ).exists()
+        return "CHECKED_IN" if is_checked_in else "CHECKED_OUT"
 
 class CurrentVenueUpdateSerializer(serializers.Serializer):
     venue_id = serializers.PrimaryKeyRelatedField(

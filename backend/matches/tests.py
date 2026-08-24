@@ -1,9 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.models import Player
 from matches.models import Match, MatchParticipant
-from venues.models import Venue
+from venues.models import Venue, VenueVisit
 
 
 class MatchModelTests(TestCase):
@@ -23,6 +24,12 @@ class MatchModelTests(TestCase):
             )
             for index in range(1, 5)
         ]
+        for player in self.players:
+            VenueVisit.objects.create(
+                venue=self.venue,
+                player=player,
+                checked_in_at=timezone.now(),
+            )
         self.match = Match.objects.create(
             venue=self.venue,
             created_by=self.players[0],

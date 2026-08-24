@@ -46,3 +46,8 @@ class Command(BaseCommand):
         self.stdout.write(f"玩家：{', '.join(player_ids)}")
         self.stdout.write("请复制下面的测试令牌；数据库中不会保存它的明文：")
         self.stdout.write(self.style.WARNING(raw_token))
+        self.stdout.write("退出演示账号后，可在微信开发者工具 Console 执行：")
+        self.stdout.write(
+            f'wx.setStorageSync("gumiaomahjong_access_token", "{raw_token}"); '
+            'wx.reLaunch({ url: "/pages/home/index" })'
+        )

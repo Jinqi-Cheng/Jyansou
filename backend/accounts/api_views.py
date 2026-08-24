@@ -156,5 +156,7 @@ class PlayerSearchAPIView(generics.ListAPIView):
         return Player.objects.filter(
             current_venue_id=self.request.user.current_venue_id,
             status=Player.Status.ACTIVE,
+            venue_visits__venue_id=self.request.user.current_venue_id,
+            venue_visits__checked_out_at__isnull=True,
             player_id__icontains=keyword,
-        ).order_by("player_id")[:20]
+        ).distinct().order_by("player_id")[:20]

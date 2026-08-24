@@ -133,6 +133,13 @@ class Player(models.Model):
             )
             if (
                 previous_venue_id != self.current_venue_id
+                and self.venue_visits.filter(
+                    checked_out_at__isnull=True,
+                ).exists()
+            ):
+                errors["current_venue"] = "已入场期间不能切换当前雀庄。"
+            if (
+                previous_venue_id != self.current_venue_id
                 and self.match_participations.filter(
                     match__status="IN_PROGRESS"
                 ).exists()

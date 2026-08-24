@@ -1,10 +1,11 @@
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import Player, PlayerAccessToken
 from matches.models import Match, MatchParticipant
-from venues.models import Venue
+from venues.models import Venue, VenueVisit
 
 
 class PlayerApiTests(APITestCase):
@@ -24,6 +25,12 @@ class PlayerApiTests(APITestCase):
             )
             for index in range(1, 5)
         ]
+        for player in self.players:
+            VenueVisit.objects.create(
+                venue=self.venue,
+                player=player,
+                checked_in_at=timezone.now(),
+            )
         self.other_player = Player.objects.create(
             player_id="other_player",
             current_venue=self.other_venue,

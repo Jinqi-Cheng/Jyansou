@@ -10,7 +10,7 @@ from accounts.models import Player
 from audit.models import AuditLog
 from matches.models import Match, MatchParticipant
 from ratings.models import PlayerStatistics
-from venues.models import Venue
+from venues.models import Venue, VenueVisit
 
 
 def _ensure_player_can_play(player):
@@ -18,6 +18,12 @@ def _ensure_player_can_play(player):
         raise ValidationError("只有状态正常的玩家可以参加对局。")
     if not player.current_venue_id:
         raise ValidationError("玩家尚未选择当前雀庄。")
+    if not VenueVisit.objects.filter(
+        player=player,
+        venue_id=player.current_venue_id,
+        checked_out_at__isnull=True,
+    ).exists():
+        raise ValidationError(f"玩家 {player.player_id} 尚未在当前雀庄入场。")
     if player.current_venue.status != Venue.Status.ACTIVE:
         raise ValidationError("当前雀庄已停用。")
 

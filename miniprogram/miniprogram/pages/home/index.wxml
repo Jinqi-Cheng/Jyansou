@@ -6,11 +6,29 @@
   </view>
 
   <view class="action-card card">
-    <view class="action-label">
-      {{hasActiveMatch ? "当前牌局" : "准备就绪"}}
+    <view class="venue-name">{{currentVenueName || "尚未选择雀庄"}}</view>
+    <view class="attendance-row">
+      <view class="action-label">当前状态</view>
+      <view class="attendance-badge {{isCheckedIn ? 'checked-in' : ''}}">
+        {{isCheckedIn ? "已入场" : "未入场"}}
+      </view>
     </view>
-    <button class="primary-button action-button" bindtap="handlePrimaryAction">
-      {{hasActiveMatch ? "对局进行中" : "开始对局"}}
+    <button
+      class="primary-button action-button {{isCheckedIn ? 'checkout-button' : ''}}"
+      loading="{{actionLoading}}"
+      disabled="{{attendanceLoading || actionLoading}}"
+      bindtap="handleAttendanceAction"
+    >
+      {{isCheckedIn ? "出场" : "入场"}}
     </button>
+
+    <view wx:if="{{isCheckedIn}}" class="match-action">
+      <view class="action-label">
+        {{hasActiveMatch ? "当前牌局" : "已入场，可以开桌"}}
+      </view>
+      <button class="primary-button action-button" bindtap="handlePrimaryAction">
+        {{hasActiveMatch ? "对局进行中" : "开始对局"}}
+      </button>
+    </view>
   </view>
 </view>

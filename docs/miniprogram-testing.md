@@ -46,6 +46,8 @@ wx.setStorageSync("gumiaomahjong_access_token", "在这里粘贴令牌")
 
 按回车后点击工具栏“编译”，再打开底部“我的”页。
 
+`demo_east` 使用的是本地测试令牌，并没有绑定当前微信 OpenID。点击“退出登录”后，如果再点击微信登录，进入的是当前微信对应的真实测试玩家，不会自动回到 `demo_east`。要恢复 `demo_east`，重新运行 `python manage.py seed_demo_data`，复制新令牌，并执行命令输出末尾给出的 `wx.setStorageSync(...)` 和 `wx.reLaunch(...)` 即可；玩家原有的入场状态不会丢失。
+
 ## 5. 正确结果
 
 “我的”页应该显示：

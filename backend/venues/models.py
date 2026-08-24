@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.db.models import F, Q
 
 
 class Venue(models.Model):
@@ -21,6 +22,16 @@ class Venue(models.Model):
         choices=Status.choices,
         default=Status.ACTIVE,
     )
+    check_in_qr_version = models.PositiveIntegerField(
+        "入场二维码版本",
+        default=1,
+        editable=False,
+    )
+    check_out_qr_version = models.PositiveIntegerField(
+        "出场二维码版本",
+        default=1,
+        editable=False,
+    )
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 
@@ -36,3 +47,57 @@ class Venue(models.Model):
         if not self.code:
             self.code = f"GM-V-{uuid.uuid4().hex.upper()}"
         super().save(*args, **kwargs)
+
+
+class VenueVisit(models.Model):
+    venue = models.ForeignKey(
+        Venue,
+        verbose_name="所属雀庄",
+        on_delete=models.PROTECT,
+        related_name="visits",
+    )
+    player = models.ForeignKey(
+        "accounts.Player",
+        verbose_name="玩家",
+        on_delete=models.PROTECT,
+        related_name="venue_visits",
+    )
+    checked_in_at = models.DateTimeField("入场时间")
+    checked_out_at = models.DateTimeField("出场时间", null=True, blank=True)
+    duration_minutes = models.PositiveIntegerField(
+        "在场时长（分钟）",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        verbose_name = "玩家到店记录"
+        verbose_name_plural = "玩家到店记录"
+        ordering = ("-checked_in_at",)
+        indexes = [
+            models.Index(fields=("venue", "checked_out_at", "-checked_in_at")),
+            models.Index(fields=("player", "-checked_in_at")),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("player",),
+                condition=Q(checked_out_at__isnull=True),
+                name="one_open_venue_visit_per_player",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(checked_out_at__isnull=True)
+                    | Q(checked_out_at__gte=F("checked_in_at"))
+                ),
+                name="venue_visit_checkout_not_before_checkin",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player.player_id} @ {self.venue.name}"
+
+    @property
+    def is_checked_in(self) -> bool:
+        return self.checked_out_at is None

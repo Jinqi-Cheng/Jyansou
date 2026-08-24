@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from accounts.admin_scoping import (
@@ -21,6 +21,7 @@ from accounts.services import confirm_legacy_player_claim
 from audit.models import AuditLog
 from audit.services import record_admin_change
 from config.admin_sites import platform_admin_site, venue_admin_site
+from venues.models import VenueVisit
 
 
 class WeChatIdentityInline(admin.StackedInline):
@@ -139,6 +140,7 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         "player_id",
         "phone",
         "current_venue",
+        "attendance_status",
         "status",
         "initialization_source",
         "created_at",
@@ -151,8 +153,19 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     list_select_related = ("current_venue",)
 
     def get_queryset(self, request):
-        queryset = super().get_queryset(request)
+        queryset = super().get_queryset(request).annotate(
+            _is_checked_in=Exists(
+                VenueVisit.objects.filter(
+                    player_id=OuterRef("pk"),
+                    checked_out_at__isnull=True,
+                )
+            )
+        )
         return scope_to_staff_venue(request, queryset, "current_venue_id")
+
+    @admin.display(description="在场状态", ordering="_is_checked_in")
+    def attendance_status(self, obj):
+        return "已入场" if obj._is_checked_in else "未入场"
 
     def has_view_permission(self, request, obj=None):
         if not super().has_view_permission(request, obj):
