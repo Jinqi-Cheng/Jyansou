@@ -77,28 +77,6 @@ def _apply_legacy_statistics_baseline(*, record, statistics):
 
 
 @transaction.atomic
-def sync_claimed_legacy_player_statistics(*, legacy_record):
-    record = (
-        LegacyPlayerRecord.objects.select_for_update()
-        .select_related("claimed_player")
-        .get(pk=legacy_record.pk)
-    )
-    if (
-        record.claim_status != LegacyPlayerRecord.ClaimStatus.CLAIMED
-        or record.claimed_player_id is None
-    ):
-        raise ValidationError("只有已认领的历史档案可以同步统计数据。")
-    if not record.has_complete_historical_statistics:
-        raise ValidationError("请先完整填写历史总局数、名次次数和点数统计。")
-
-    statistics = PlayerStatistics.objects.select_for_update().get(
-        player=record.claimed_player
-    )
-    _apply_legacy_statistics_baseline(record=record, statistics=statistics)
-    return statistics
-
-
-@transaction.atomic
 def complete_wechat_registration(
     *,
     registration_token,

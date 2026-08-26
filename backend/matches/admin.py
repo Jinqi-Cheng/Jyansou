@@ -299,7 +299,7 @@ class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         return False
 
     def has_add_permission(self, request):
-        return request.user.is_superuser
+        return False
 
     def save_model(self, request, obj, form, change):
         before = Match.objects.get(pk=obj.pk) if change else None

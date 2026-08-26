@@ -19,7 +19,6 @@ from accounts.models import (
 )
 from accounts.services import (
     confirm_legacy_player_claim,
-    sync_claimed_legacy_player_statistics,
 )
 from audit.models import AuditLog
 from audit.services import record_admin_change
@@ -263,7 +262,7 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
 
     @admin.display(description="历史统计")
     def historical_statistics_status(self, obj):
-        return "已完整" if obj.has_complete_historical_statistics else "待补录"
+        return "已完整" if obj.has_complete_historical_statistics else "不完整（禁止认领）"
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
@@ -289,7 +288,8 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
             readonly_fields.extend(("player_id", "phone", "source_venue"))
         if obj and obj.claim_status != LegacyPlayerRecord.ClaimStatus.UNCLAIMED:
             readonly_fields.extend(
-                ("current_rank", "current_pt", "current_r")
+                "source_venue" if field == "source_venue_id" else field
+                for field in LegacyPlayerRecord.LOCKED_AFTER_CLAIM_FIELDS
             )
         return tuple(dict.fromkeys(readonly_fields))
 
@@ -298,21 +298,7 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         if not request.user.is_superuser:
             obj.source_venue = request.user.venue
         super().save_model(request, obj, form, change)
-        historical_fields = {
-            "historical_total_matches",
-            "historical_first_count",
-            "historical_second_count",
-            "historical_third_count",
-            "historical_fourth_count",
-            "historical_highest_score",
-            "historical_average_score",
-        }
         changed_fields = list(getattr(form, "changed_data", ()))
-        if (
-            obj.claim_status == LegacyPlayerRecord.ClaimStatus.CLAIMED
-            and historical_fields.intersection(changed_fields)
-        ):
-            sync_claimed_legacy_player_statistics(legacy_record=obj)
         if change and changed_fields:
             record_admin_change(
                 actor=request.user,

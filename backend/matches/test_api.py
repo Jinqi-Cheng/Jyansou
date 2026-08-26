@@ -1,3 +1,4 @@
+from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -5,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import Player, PlayerAccessToken, User
 from audit.models import AuditLog
+from config.admin_sites import platform_admin_site
 from matches.models import Match, MatchParticipant
 from ratings.models import RatingTransaction
 from ratings.services import initialize_player_with_defaults
@@ -507,6 +509,53 @@ class PlayerApiTests(APITestCase):
                 action=AuditLog.Action.INVALIDATE_MATCH,
             ).exists()
         )
+
+    def test_platform_admin_cannot_invalidate_while_any_match_is_in_progress(self):
+        player_ids = [player.player_id for player in self.players]
+        completed = self.create_match()
+        self.client.post(
+            reverse("match-submit-scores", args=(completed.data["id"],)),
+            {
+                "scores": dict(
+                    zip(player_ids, (40_000, 30_000, 20_000, 10_000))
+                )
+            },
+            format="json",
+        )
+        active = self.create_match()
+        administrator = User.objects.create_superuser(
+            username="replay-requires-idle-admin",
+            password="temporary-test-password",
+        )
+        self.client.credentials()
+        self.client.force_login(administrator)
+
+        response = self.client.post(
+            reverse(
+                "platform_admin:matches_match_invalidate",
+                args=(completed.data["id"],),
+            ),
+            {"reason": "测试全平台空闲限制。"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertContains(response, "存在进行中对局")
+        self.assertIs(Match.objects.get(pk=completed.data["id"]).is_valid, True)
+        self.assertEqual(
+            Match.objects.get(pk=active.data["id"]).status,
+            Match.Status.IN_PROGRESS,
+        )
+
+    def test_platform_admin_cannot_add_match(self):
+        administrator = User.objects.create_superuser(
+            username="no-admin-match-create",
+            password="temporary-test-password",
+        )
+        request = RequestFactory().get("/admin/matches/match/add/")
+        request.user = administrator
+        model_admin = platform_admin_site._registry[Match]
+
+        self.assertFalse(model_admin.has_add_permission(request))
 
     def test_invalidate_button_only_appears_in_platform_admin(self):
         created = self.create_match()

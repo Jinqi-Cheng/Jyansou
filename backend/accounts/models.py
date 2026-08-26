@@ -187,6 +187,22 @@ class Player(models.Model):
 
 
 class LegacyPlayerRecord(models.Model):
+    LOCKED_AFTER_CLAIM_FIELDS = (
+        "player_id",
+        "phone",
+        "source_venue_id",
+        "current_rank",
+        "current_pt",
+        "current_r",
+        "historical_total_matches",
+        "historical_first_count",
+        "historical_second_count",
+        "historical_third_count",
+        "historical_fourth_count",
+        "historical_highest_score",
+        "historical_average_score",
+    )
+
     class ClaimStatus(models.TextChoices):
         UNCLAIMED = "UNCLAIMED", "未认领"
         PENDING = "PENDING", "待工作人员确认"
@@ -226,21 +242,19 @@ class LegacyPlayerRecord(models.Model):
     current_r = models.DecimalField("当前 R 值", max_digits=8, decimal_places=2)
     historical_total_matches = models.PositiveIntegerField(
         "历史总对局数",
-        null=True,
-        blank=True,
         help_text="历史时期实际完成的总对局数；认领后同时作为 R 公式的初始对局数。",
     )
     historical_first_count = models.PositiveIntegerField(
-        "历史一位次数", null=True, blank=True
+        "历史一位次数"
     )
     historical_second_count = models.PositiveIntegerField(
-        "历史二位次数", null=True, blank=True
+        "历史二位次数"
     )
     historical_third_count = models.PositiveIntegerField(
-        "历史三位次数", null=True, blank=True
+        "历史三位次数"
     )
     historical_fourth_count = models.PositiveIntegerField(
-        "历史四位次数", null=True, blank=True
+        "历史四位次数"
     )
     historical_highest_score = models.IntegerField(
         "历史最高点数", null=True, blank=True
@@ -339,51 +353,66 @@ class LegacyPlayerRecord(models.Model):
             "historical_highest_score",
             "historical_average_score",
         )
-        if any(getattr(self, field) is not None for field in historical_fields):
-            required_count_fields = historical_fields[:5]
-            for field in required_count_fields:
-                if getattr(self, field) is None:
-                    errors[field] = "补录历史统计时，该字段不能为空。"
+        required_count_fields = historical_fields[:5]
+        for field in required_count_fields:
+            if getattr(self, field) is None:
+                errors[field] = "历史迁移档案必须填写该统计字段。"
 
-            count_values = [getattr(self, field) for field in required_count_fields]
-            if all(value is not None for value in count_values):
-                total_matches, *rank_counts = count_values
-                if sum(rank_counts) != total_matches:
-                    errors["historical_total_matches"] = (
-                        "历史一至四位次数之和必须等于历史总对局数。"
-                    )
-                if total_matches == 0:
-                    if self.historical_highest_score is not None:
-                        errors["historical_highest_score"] = (
-                            "历史总对局数为 0 时，历史最高点数应留空。"
-                        )
-                    if self.historical_average_score is not None:
-                        errors["historical_average_score"] = (
-                            "历史总对局数为 0 时，历史平均点数应留空。"
-                        )
-                else:
-                    if self.historical_highest_score is None:
-                        errors["historical_highest_score"] = (
-                            "有历史对局时必须填写历史最高点数。"
-                        )
-                    if self.historical_average_score is None:
-                        errors["historical_average_score"] = (
-                            "有历史对局时必须填写历史平均点数。"
-                        )
-            if (
-                self.historical_highest_score is not None
-                and self.historical_average_score is not None
-                and self.historical_highest_score < self.historical_average_score
-            ):
-                errors["historical_highest_score"] = (
-                    "历史最高点数不能低于历史平均点数。"
+        count_values = [getattr(self, field) for field in required_count_fields]
+        if all(value is not None for value in count_values):
+            total_matches, *rank_counts = count_values
+            if sum(rank_counts) != total_matches:
+                errors["historical_total_matches"] = (
+                    "历史一至四位次数之和必须等于历史总对局数。"
                 )
+            if total_matches == 0:
+                if self.historical_highest_score is not None:
+                    errors["historical_highest_score"] = (
+                        "历史总对局数为 0 时，历史最高点数应留空。"
+                    )
+                if self.historical_average_score is not None:
+                    errors["historical_average_score"] = (
+                        "历史总对局数为 0 时，历史平均点数应留空。"
+                    )
+            else:
+                if self.historical_highest_score is None:
+                    errors["historical_highest_score"] = (
+                        "有历史对局时必须填写历史最高点数。"
+                    )
+                if self.historical_average_score is None:
+                    errors["historical_average_score"] = (
+                        "有历史对局时必须填写历史平均点数。"
+                    )
+        if (
+            self.historical_highest_score is not None
+            and self.historical_average_score is not None
+            and self.historical_highest_score < self.historical_average_score
+        ):
+            errors["historical_highest_score"] = (
+                "历史最高点数不能低于历史平均点数。"
+            )
         if errors:
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
         self.player_id = self.player_id.strip()
         self.phone = self.phone.strip()
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).values(
+                "claim_status",
+                *self.LOCKED_AFTER_CLAIM_FIELDS,
+            ).first()
+            if previous and previous["claim_status"] != self.ClaimStatus.UNCLAIMED:
+                changed_fields = [
+                    field
+                    for field in self.LOCKED_AFTER_CLAIM_FIELDS
+                    if previous[field] != getattr(self, field)
+                ]
+                if changed_fields:
+                    raise ValidationError(
+                        "历史档案进入认领流程后，初始评分和历史统计不得修改。"
+                    )
+        self.full_clean()
         super().save(*args, **kwargs)
 
 

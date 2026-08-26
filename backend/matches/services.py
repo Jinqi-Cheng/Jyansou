@@ -658,6 +658,18 @@ def invalidate_completed_match(*, match_id, invalidated_by, reason):
     reason = reason.strip()
     if not reason:
         raise ValidationError("请填写将该对局设为无效的原因。")
+    # Serialize match creation against a platform-wide replay. create_match locks
+    # the creator and its selected venue; locking all venues here prevents a new
+    # table from starting between the active-match check and the replay.
+    list(
+        Venue.objects.select_for_update()
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    if Match.objects.filter(status=Match.Status.IN_PROGRESS).exists():
+        raise ValidationError(
+            "全平台存在进行中对局，请先完成结算或取消后再设为无效。"
+        )
     try:
         match = Match.objects.select_for_update().select_related("venue").get(
             pk=match_id
