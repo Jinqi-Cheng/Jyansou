@@ -5,7 +5,7 @@
 - 原生 TypeScript 微信小程序；
 - Django 5.2 LTS 后端与工作人员管理后台；
 - REST API；
-- SQLite 本地开发数据库；
+- SQLite 本地开发数据库与 PostgreSQL 生产配置；
 - 产品需求文档。
 
 ## 项目结构
@@ -110,10 +110,11 @@ AppSecret 不得写入代码、配置示例或提交到 Git。正式接入微信
 - `DJANGO_DEBUG`
 - `DJANGO_SECRET_KEY`
 - `DJANGO_ALLOWED_HOSTS`
+- `DJANGO_DATABASE_ENGINE`
 - `WECHAT_MINIPROGRAM_APP_ID`
 - `WECHAT_MINIPROGRAM_APP_SECRET`
 
-生产环境不得使用示例密钥。
+生产环境的完整模板位于 `deploy/env/production.env.example`，不得使用示例密钥。生产部署使用 `backend/requirements-prod.txt`，完整操作见部署指南。
 
 ## 文档
 

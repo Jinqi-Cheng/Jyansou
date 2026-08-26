@@ -1,54 +1,231 @@
-# 谷喵生产环境部署记录
+# 谷喵生产环境部署指南
 
-> 最后更新：2026-08-20
+> 最后更新：2026-08-26
 
-本文记录已经确认的生产环境资源、域名用途和上线前事项。任何密码、私钥、微信 AppSecret、Django Secret Key 或数据库凭据都不得写入本文或提交到 Git。
+本文是 `gumiao.com.cn` 首次上线和后续更新的操作手册。任何密码、私钥、微信 AppSecret、Django Secret Key 或数据库凭据都不得写入本文、聊天记录或 Git。
 
-## 已购资源
+## 1. 已确认的资源和架构
 
-- 云服务商：阿里云
-- 云服务器：ECS，2 vCPU / 2 GiB / 3 Mbps
+- 阿里云 ECS：2 vCPU / 2 GiB / 3 Mbps
+- 操作系统：Ubuntu 24.04 LTS 64 位（x86_64）
 - 公网 IPv4：`8.156.67.151`
-- 目标操作系统：Ubuntu 24.04 LTS 64 位（x86_64）
 - 主域名：`gumiao.com.cn`
+- 应用目录：`/srv/jyansou`
+- 应用用户：`jyansou`
+- 数据库：本机 PostgreSQL
+- 应用服务：Gunicorn，仅监听 `127.0.0.1:8000`
+- 公网入口：Nginx，仅开放 HTTP/HTTPS
 
-## 域名规划
+| 域名 | 用途 | Django 路径 |
+| --- | --- | --- |
+| `api.gumiao.com.cn` | 小程序 API | `/api/v1/` |
+| `admin.gumiao.com.cn` | 平台总后台 | `/admin/` |
+| `venue.gumiao.com.cn` | 雀庄后台 | `/venue/` |
 
-以下域名已经完成 DNS 解析：
+三个入口复用一个 Django、Gunicorn 和 PostgreSQL，由 Nginx 按域名隔离可访问路径。`gumiao.com.cn` 与 `www.gumiao.com.cn` 暂不部署网页。
 
-| 域名 | 用途 |
-| --- | --- |
-| `gumiao.com.cn` | 暂不配置网页内容，后续作为产品主页 |
-| `www.gumiao.com.cn` | 暂不配置网页内容，后续跳转至主域名 |
-| `api.gumiao.com.cn` | 小程序 API 与接口文档 |
-| `admin.gumiao.com.cn` | 平台超级后台，仅超级管理员使用 |
-| `venue.gumiao.com.cn` | 雀庄后台，供雀庄老板和运营人员使用 |
+## 2. 首次部署前准备
 
-`admin` 与 `venue` 必须是独立入口和独立权限边界，但现阶段可以复用同一个 Django 项目、PostgreSQL 数据库、Gunicorn 服务和 ECS，由 Nginx 按请求域名分流。
+必须先完成：
 
-## HTTPS 方案
+- 域名 ICP 备案可用；
+- 三个子域名均解析到 `8.156.67.151`；
+- 阿里云安全组仅向公网开放 `80`、`443`，SSH `22` 仅允许可信 IP；
+- 在微信公众平台准备正式 AppID、重新生成且未泄露的 AppSecret；
+- 准备两个不同的随机密码：PostgreSQL 密码和 Django Secret Key；
+- 决定首位平台超级管理员的用户名和强密码。
 
-现阶段不购买商业 SSL 证书。服务器部署完成后，使用 Let's Encrypt 和 Certbot 免费申请并自动续期，一张证书覆盖：
+随机生成 Django Secret Key 可在自己的电脑执行：
 
-- `api.gumiao.com.cn`
-- `admin.gumiao.com.cn`
-- `venue.gumiao.com.cn`
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
 
-主域名与 `www` 开始提供网页内容时，再加入证书。部署时必须验证 Certbot 自动续期：
+不要把输出粘贴到聊天或提交到仓库，只在服务器环境文件中填写。
+
+## 3. 安装系统软件
+
+SSH 登录服务器后执行：
 
 ```bash
+sudo apt update
+sudo apt upgrade -y
+sudo apt install -y git nginx postgresql postgresql-contrib python3 python3-venv python3-pip certbot python3-certbot-nginx
+```
+
+创建不可直接登录的应用用户和目录：
+
+```bash
+sudo adduser --system --group --home /srv/jyansou jyansou
+sudo install -d -o jyansou -g jyansou /srv/jyansou
+sudo install -d -o root -g jyansou -m 0750 /etc/jyansou
+```
+
+## 4. 拉取代码并安装 Python 依赖
+
+```bash
+sudo -u jyansou git clone https://github.com/Jinqi-Cheng/Jyansou.git /srv/jyansou
+sudo -u jyansou python3 -m venv /srv/jyansou/backend/.venv
+sudo -u jyansou /srv/jyansou/backend/.venv/bin/pip install --upgrade pip
+sudo -u jyansou /srv/jyansou/backend/.venv/bin/pip install -r /srv/jyansou/backend/requirements-prod.txt
+```
+
+`requirements-prod.txt` 在基础依赖上增加 PostgreSQL 驱动和 Gunicorn。本地 Windows 开发仍使用 `requirements.txt` 和 SQLite。
+
+## 5. 创建 PostgreSQL 数据库
+
+先生成一个只在服务器保存的强数据库密码，再进入 PostgreSQL：
+
+```bash
+sudo -u postgres psql
+```
+
+在 `psql` 中执行，必须把示例密码替换掉：
+
+```sql
+CREATE USER jyansou WITH PASSWORD '替换为数据库强密码';
+CREATE DATABASE jyansou OWNER jyansou ENCODING 'UTF8';
+\q
+```
+
+生产环境从空 PostgreSQL 数据库开始，测试 SQLite 数据不迁移上线。若未来需要迁移真实数据，必须单独制定、演练并备份后再做。
+
+## 6. 配置生产环境变量
+
+复制仓库模板：
+
+```bash
+sudo cp /srv/jyansou/deploy/env/production.env.example /etc/jyansou/jyansou.env
+sudo chown root:jyansou /etc/jyansou/jyansou.env
+sudo chmod 0640 /etc/jyansou/jyansou.env
+sudo nano /etc/jyansou/jyansou.env
+```
+
+逐项替换 `DJANGO_SECRET_KEY`、`POSTGRES_PASSWORD`、`WECHAT_MINIPROGRAM_APP_ID`、`WECHAT_MINIPROGRAM_APP_SECRET`。不得保留任何 `replace-with-...` 示例值。Django 和数据库随机密钥建议都用上面的 `secrets.token_urlsafe(64)` 生成，避免环境文件中出现空格或 Shell 特殊字符。
+
+初次申请 HTTPS 前，保持 `DJANGO_SECURE_SSL_REDIRECT=false` 和 `DJANGO_SECURE_HSTS_SECONDS=0`，避免证书尚未签发时应用先强制跳转。证书签发成功后必须立即开启 HTTPS 跳转；HTTPS 稳定后再逐步开启 HSTS。
+
+## 7. 上线前执行 Django 检查
+
+后续命令用 systemd 的环境文件加载生产配置：
+
+```bash
+cd /srv/jyansou/backend
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py check'
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py migrate'
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py collectstatic --noinput'
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py createsuperuser'
+```
+
+生产配置缺少密钥、域名或数据库凭据时，Django 会直接拒绝启动；生产环境也不允许回退到 SQLite。
+
+## 8. 安装并启动 Gunicorn
+
+```bash
+sudo cp /srv/jyansou/deploy/systemd/jyansou.service /etc/systemd/system/jyansou.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now jyansou
+sudo systemctl status jyansou --no-pager
+curl http://127.0.0.1:8000/api/v1/health/
+```
+
+最后一条应返回 `status: ok`。如果失败，执行 `sudo journalctl -u jyansou -n 100 --no-pager` 查看日志。
+
+## 9. 安装 Nginx 配置
+
+```bash
+sudo cp /srv/jyansou/deploy/nginx/jyansou.conf /etc/nginx/sites-available/jyansou.conf
+sudo ln -s /etc/nginx/sites-available/jyansou.conf /etc/nginx/sites-enabled/jyansou.conf
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+先验证 HTTP 路由：
+
+```bash
+curl http://api.gumiao.com.cn/api/v1/health/
+curl -I http://admin.gumiao.com.cn/
+curl -I http://venue.gumiao.com.cn/
+```
+
+API 应健康，两个后台根路径应分别跳转到 `/admin/` 和 `/venue/`；错误域名或错误入口应返回 404。
+
+## 10. 申请 HTTPS 证书
+
+```bash
+sudo certbot --nginx -d api.gumiao.com.cn -d admin.gumiao.com.cn -d venue.gumiao.com.cn
+sudo nginx -t
+sudo systemctl reload nginx
 sudo certbot renew --dry-run
 ```
 
-## 上线前待办
+在 Certbot 询问时选择将 HTTP 重定向到 HTTPS。然后验证：
 
-- [ ] 确认服务器使用 Ubuntu 24.04 LTS 64 位（x86_64）
-- [ ] 完成 `gumiao.com.cn` ICP 备案
-- [ ] 安装并配置 Nginx、Python、Gunicorn 和 PostgreSQL
-- [ ] 将 SQLite 数据库配置迁移为 PostgreSQL
-- [ ] 配置 `api`、`admin`、`venue` 三个 Nginx 站点，将 `admin` 和 `venue` 分别转发至独立 Django Admin 入口
-- [ ] 申请 Let's Encrypt 证书并验证自动续期
-- [ ] 将微信小程序合法请求域名设置为 `https://api.gumiao.com.cn`
-- [ ] 配置生产环境变量和密钥，不写入代码仓库
-- [ ] 配置数据库异机备份、ECS 快照和日志轮转
-- [ ] 安全组仅向公网开放 80/443，SSH 仅允许可信来源
+编辑 `/etc/jyansou/jyansou.env`，将 `DJANGO_SECURE_SSL_REDIRECT` 改为 `true`，再重启应用：
+
+```bash
+sudo systemctl restart jyansou
+cd /srv/jyansou/backend
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py check --deploy'
+```
+
+`check --deploy` 在 HSTS 仍为 `0` 时会保留一条预期的 HSTS 提醒；其余安全提醒应处理完毕。然后验证：
+
+```bash
+curl https://api.gumiao.com.cn/api/v1/health/
+curl -I https://admin.gumiao.com.cn/admin/
+curl -I https://venue.gumiao.com.cn/venue/
+```
+
+连续稳定运行并确认所有需要的子域名都有 HTTPS 后，可先将 HSTS 改为 `3600` 观察，再逐步提升到 `31536000`。只有所有子域名都永久支持 HTTPS 时才能启用 `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS=true`；暂不启用 preload。
+
+## 11. 配置微信小程序并内部测试
+
+在微信公众平台把 request 合法域名配置为 `https://api.gumiao.com.cn`。
+
+小程序会根据微信版本自动选择接口：
+
+| 小程序环境 | API 地址 |
+| --- | --- |
+| 开发版 `develop` | `http://127.0.0.1:8000/api/v1` |
+| 体验版 `trial` | `https://api.gumiao.com.cn/api/v1` |
+| 正式版 `release` | `https://api.gumiao.com.cn/api/v1` |
+
+因此开发者工具仍可联调本机，上传后的体验版和正式版不会误连 localhost。上传体验版前，应在开发者工具中重新启用合法域名、TLS 和 HTTPS 校验，再完成真机内部测试。
+
+## 12. 每次更新代码的标准流程
+
+先备份数据库，再更新：
+
+```bash
+sudo install -d -o postgres -g postgres -m 0700 /var/backups/jyansou
+sudo -u postgres pg_dump -Fc -f /var/backups/jyansou/before-deploy.dump jyansou
+cd /srv/jyansou
+sudo -u jyansou git pull --ff-only origin main
+sudo -u jyansou /srv/jyansou/backend/.venv/bin/pip install -r /srv/jyansou/backend/requirements-prod.txt
+cd /srv/jyansou/backend
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py check'
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py migrate'
+sudo -u jyansou bash -c 'set -a; source /etc/jyansou/jyansou.env; set +a; .venv/bin/python manage.py collectstatic --noinput'
+sudo systemctl restart jyansou
+sudo systemctl status jyansou --no-pager
+curl https://api.gumiao.com.cn/api/v1/health/
+```
+
+`git pull --ff-only` 若失败，不要强制覆盖服务器目录；先停止更新并查明服务器是否存在未提交改动。
+
+## 13. 上线前最终清单
+
+- [ ] ICP 备案已生效，三个子域名解析正确
+- [ ] 安全组只开放必要端口，SSH 来源受限
+- [ ] 生产环境文件权限为 `0640`，无示例密码
+- [ ] PostgreSQL 使用独立强密码，测试数据未迁移
+- [ ] `manage.py check`、迁移和静态文件收集成功
+- [ ] Gunicorn 由 systemd 托管且开机启动
+- [ ] Nginx 三个域名路由和权限边界正确
+- [ ] HTTPS、证书续期演练和生产健康检查通过
+- [ ] 微信合法域名已配置，体验版启用域名校验
+- [ ] 完成超级后台、雀庄后台、小程序核心流程真机回归
+- [ ] 已设置 PostgreSQL 定时异机备份、ECS 快照和恢复演练
+- [ ] 已确认日志查看、告警联系人和故障回滚负责人

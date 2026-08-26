@@ -1,0 +1,26 @@
+[Unit]
+Description=Jyansou Django application
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=jyansou
+Group=jyansou
+WorkingDirectory=/srv/jyansou/backend
+EnvironmentFile=/etc/jyansou/jyansou.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/srv/jyansou/backend/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --threads 2 --timeout 60 --access-logfile - --error-logfile -
+ExecReload=/bin/kill -s HUP $MAINPID
+KillSignal=SIGQUIT
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+UMask=0027
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
