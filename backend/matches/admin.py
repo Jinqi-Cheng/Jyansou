@@ -1,14 +1,17 @@
+from io import BytesIO
+
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django import forms
 from django.forms.models import BaseInlineFormSet
-from django.db.models import Case, IntegerField, Value, When
-from django.http import HttpResponseRedirect
+from django.db.models import Case, IntegerField, Prefetch, Value, When
+from django.http import HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.contrib.admin.utils import quote
+from openpyxl import Workbook
 
 from accounts.admin_scoping import (
     SuperuserOnlyAdminMixin,
@@ -50,6 +53,78 @@ class InvalidateMatchForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 4}),
         help_text="原因会永久保存在对局和审计日志中。",
     )
+
+
+class CompletedAtRangeForm(forms.Form):
+    completed_at_from = forms.DateTimeField(
+        label="对局结束时间（起）",
+        required=False,
+        input_formats=("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"),
+        widget=forms.DateTimeInput(
+            format="%Y-%m-%dT%H:%M:%S",
+            attrs={"type": "datetime-local", "step": "1"},
+        ),
+    )
+    completed_at_to = forms.DateTimeField(
+        label="对局结束时间（止）",
+        required=False,
+        input_formats=("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"),
+        widget=forms.DateTimeInput(
+            format="%Y-%m-%dT%H:%M:%S",
+            attrs={"type": "datetime-local", "step": "1"},
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        range_start = cleaned_data.get("completed_at_from")
+        range_end = cleaned_data.get("completed_at_to")
+        if range_start and range_end and range_start > range_end:
+            raise ValidationError("结束时间起点不能晚于结束时间终点。")
+        return cleaned_data
+
+
+class CompletedAtRangeFilter(admin.ListFilter):
+    title = "对局结束时间范围"
+    template = "admin/matches/match/completed_at_range_filter.html"
+    parameter_names = ("completed_at_from", "completed_at_to")
+
+    def __init__(self, request, params, model, model_admin):
+        super().__init__(request, params, model, model_admin)
+        for parameter_name in self.parameter_names:
+            if parameter_name in params:
+                self.used_parameters[parameter_name] = params.pop(parameter_name)[-1]
+        self.form = CompletedAtRangeForm(self.used_parameters or None)
+        self.preserved_parameters = [
+            (name, value)
+            for name, values in request.GET.lists()
+            if name not in self.parameter_names and name != "p"
+            for value in values
+        ]
+
+    def has_output(self):
+        return True
+
+    def expected_parameters(self):
+        return list(self.parameter_names)
+
+    def choices(self, changelist):
+        yield {
+            "query_string": changelist.get_query_string(
+                remove=list(self.parameter_names)
+            ),
+        }
+
+    def queryset(self, request, queryset):
+        if not self.form.is_valid():
+            return queryset
+        range_start = self.form.cleaned_data.get("completed_at_from")
+        range_end = self.form.cleaned_data.get("completed_at_to")
+        if range_start:
+            queryset = queryset.filter(completed_at__gte=range_start)
+        if range_end:
+            queryset = queryset.filter(completed_at__lte=range_end)
+        return queryset
 
 
 class MatchParticipantInlineFormSet(BaseInlineFormSet):
@@ -137,6 +212,7 @@ class MatchParticipantInline(admin.TabularInline):
 @admin.register(Match, site=platform_admin_site)
 class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     form = MatchAdminForm
+    change_list_template = "admin/matches/match/change_list.html"
     list_display = (
         "short_id",
         "venue",
@@ -148,8 +224,15 @@ class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         "score_submitted_by",
         "score_submitted_at",
     )
-    list_filter = ("status", "is_valid", "venue", "automatic_seating", "started_at")
-    search_fields = ("=id", "created_by__player_id")
+    list_filter = (
+        CompletedAtRangeFilter,
+        "status",
+        "is_valid",
+        "venue",
+        "automatic_seating",
+        "started_at",
+    )
+    search_fields = ("id", "created_by__player_id")
     autocomplete_fields = ("venue", "created_by", "cancelled_by")
     readonly_fields = (
         "id",
@@ -210,17 +293,123 @@ class MatchAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
 
     def get_urls(self):
         urls = super().get_urls()
-        if self.admin_site.name != "platform_admin":
-            return urls
         opts = self.model._meta
         custom_urls = [
             path(
-                "<path:object_id>/invalidate/",
-                self.admin_site.admin_view(self.invalidate_match_view),
-                name=f"{opts.app_label}_{opts.model_name}_invalidate",
-            )
+                "export/",
+                self.admin_site.admin_view(self.export_matches_view),
+                name=f"{opts.app_label}_{opts.model_name}_export",
+            ),
         ]
+        if self.admin_site.name == "platform_admin":
+            custom_urls.append(
+                path(
+                    "<path:object_id>/invalidate/",
+                    self.admin_site.admin_view(self.invalidate_match_view),
+                    name=f"{opts.app_label}_{opts.model_name}_invalidate",
+                )
+            )
         return custom_urls + urls
+
+    def changelist_view(self, request, extra_context=None):
+        opts = self.model._meta
+        export_url = reverse(
+            f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_export"
+        )
+        query_string = request.GET.urlencode()
+        if query_string:
+            export_url = f"{export_url}?{query_string}"
+        extra_context = {
+            **(extra_context or {}),
+            "match_export_url": export_url,
+        }
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def export_matches_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+
+        range_form = CompletedAtRangeForm(request.GET)
+        if not range_form.is_valid():
+            self.message_user(request, "导出失败，请检查结束时间范围。", level="error")
+            return self._redirect_to_changelist(request)
+
+        range_start = range_form.cleaned_data.get("completed_at_from")
+        range_end = range_form.cleaned_data.get("completed_at_to")
+        if not range_start or not range_end:
+            self.message_user(
+                request,
+                "导出前必须同时选择对局结束时间的起点和终点。",
+                level="error",
+            )
+            return self._redirect_to_changelist(request)
+
+        changelist = self.get_changelist_instance(request)
+        participants = MatchParticipant.objects.select_related("player").order_by("rank")
+        matches = list(
+            changelist.get_queryset(request)
+            .filter(
+                status=Match.Status.COMPLETED,
+                is_valid=True,
+                completed_at__gte=range_start,
+                completed_at__lte=range_end,
+            )
+            .order_by("completed_at", "id")
+            .prefetch_related(
+                Prefetch("participants", queryset=participants),
+            )
+        )
+
+        workbook = Workbook(write_only=True)
+        worksheet = workbook.create_sheet("对局数据")
+        for match in matches:
+            ranked_participants = list(match.participants.all())
+            ranks = [participant.rank for participant in ranked_participants]
+            if (
+                len(ranked_participants) != 4
+                or any(
+                    participant.rank is None or participant.final_score is None
+                    for participant in ranked_participants
+                )
+                or ranks != [1, 2, 3, 4]
+            ):
+                self.message_user(
+                    request,
+                    f"对局 {match.id} 的结算数据不完整，无法导出。",
+                    level="error",
+                )
+                return self._redirect_to_changelist(request)
+            worksheet.append(
+                [participant.player.player_id for participant in ranked_participants]
+            )
+            worksheet.append(
+                [participant.final_score // 100 for participant in ranked_participants]
+            )
+
+        output = BytesIO()
+        workbook.save(output)
+        filename = (
+            f"matches_{timezone.localtime(range_start):%Y%m%d_%H%M%S}_"
+            f"{timezone.localtime(range_end):%Y%m%d_%H%M%S}.xlsx"
+        )
+        response = HttpResponse(
+            output.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ),
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+    def _redirect_to_changelist(self, request):
+        opts = self.model._meta
+        changelist_url = reverse(
+            f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_changelist"
+        )
+        query_string = request.GET.urlencode()
+        if query_string:
+            changelist_url = f"{changelist_url}?{query_string}"
+        return HttpResponseRedirect(changelist_url)
 
     def render_change_form(self, request, context, *args, **kwargs):
         obj = kwargs.get("obj")

@@ -1,0 +1,45 @@
+<details data-filter-title="{{ title }}" open>
+  <summary>{{ title }}</summary>
+  <form method="get">
+    {% for name, value in spec.preserved_parameters %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+    <div class="match-datetime-range">
+      {{ spec.form.completed_at_from.label_tag }}
+      {{ spec.form.completed_at_from }}
+      {{ spec.form.completed_at_from.errors }}
+      {{ spec.form.completed_at_to.label_tag }}
+      {{ spec.form.completed_at_to }}
+      {{ spec.form.completed_at_to.errors }}
+      {{ spec.form.non_field_errors }}
+      <div class="match-datetime-range__actions">
+        <button type="submit">筛选</button>
+        {% for choice in choices %}
+          <a href="{{ choice.query_string }}">清除</a>
+        {% endfor %}
+      </div>
+    </div>
+  </form>
+</details>
+
+<style>
+  .match-datetime-range {
+    display: grid;
+    gap: 6px;
+    padding: 10px 15px 14px;
+  }
+  .match-datetime-range label {
+    color: var(--body-quiet-color);
+    font-size: 12px;
+  }
+  .match-datetime-range input {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  .match-datetime-range__actions {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+  }
+</style>
