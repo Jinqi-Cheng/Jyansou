@@ -3,8 +3,11 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from accounts.models import Player, PlayerAccessToken
+from accounts.models import Player, PlayerAccessToken, User
+from audit.models import AuditLog
 from matches.models import Match, MatchParticipant
+from ratings.models import RatingTransaction
+from ratings.services import initialize_player_with_defaults
 from venues.models import Venue, VenueVisit
 
 
@@ -26,6 +29,7 @@ class PlayerApiTests(APITestCase):
             for index in range(1, 5)
         ]
         for player in self.players:
+            initialize_player_with_defaults(player)
             VenueVisit.objects.create(
                 venue=self.venue,
                 player=player,
@@ -146,11 +150,62 @@ class PlayerApiTests(APITestCase):
         self.assertEqual(response.data["status"], Match.Status.COMPLETED)
         self.assertEqual(
             response.data["rating_calculation_status"],
-            "PENDING_RULESET",
+            "COMPLETED",
         )
+        self.assertEqual(response.data["score_submitted_by"], self.players[0].player_id)
         self.players[0].statistics.refresh_from_db()
+        self.players[0].rating_profile.refresh_from_db()
         self.assertEqual(self.players[0].statistics.total_matches, 1)
         self.assertEqual(self.players[0].statistics.first_count, 1)
+        self.assertEqual(self.players[0].rating_profile.current_pt, 0)
+        self.assertEqual(str(self.players[0].rating_profile.current_r), "1530.00")
+        participant = MatchParticipant.objects.get(
+            match_id=created.data["id"],
+            player=self.players[0],
+        )
+        self.assertEqual(participant.total_matches_before, 0)
+        self.assertEqual(participant.total_matches_after, 1)
+        self.assertTrue(
+            RatingTransaction.objects.filter(
+                player=self.players[0],
+                match_id=created.data["id"],
+                event_type=RatingTransaction.EventType.MATCH_SETTLEMENT,
+            ).exists()
+        )
+
+    def test_r_k_uses_the_same_total_match_count_as_player_statistics(self):
+        for player in self.players:
+            statistics = player.statistics
+            statistics.historical_matches = 400
+            statistics.total_matches = 400
+            statistics.save(
+                update_fields=("historical_matches", "total_matches", "updated_at")
+            )
+        created = self.create_match()
+        response = self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {
+                "scores": dict(
+                    zip(
+                        [player.player_id for player in self.players],
+                        (40_000, 30_000, 20_000, 10_000),
+                    )
+                )
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.players[0].rating_profile.refresh_from_db()
+        self.players[0].statistics.refresh_from_db()
+        participant = MatchParticipant.objects.get(
+            match_id=created.data["id"],
+            player=self.players[0],
+        )
+        self.assertEqual(str(self.players[0].rating_profile.current_r), "1506.00")
+        self.assertEqual(self.players[0].statistics.total_matches, 401)
+        self.assertEqual(participant.total_matches_before, 400)
+        self.assertEqual(participant.total_matches_after, 401)
 
     def test_records_returns_completed_matches(self):
         created = self.create_match()
@@ -171,6 +226,82 @@ class PlayerApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            [item["rank"] for item in response.data["results"][0]["participants"]],
+            [1, 2, 3, 4],
+        )
+
+    def test_record_summary_returns_totals_rank_and_recent_placements(self):
+        profiles = [player.rating_profile for player in self.players]
+        for profile, pt in zip(profiles, (820, 820, 700, 900)):
+            profile.current_rank = "三段"
+            profile.current_pt = pt
+            profile.save(update_fields=("current_rank", "current_pt", "updated_at"))
+        created = self.create_match()
+        self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {
+                "scores": dict(
+                    zip(
+                        [player.player_id for player in self.players],
+                        (40_000, 30_000, 20_000, 10_000),
+                    )
+                )
+            },
+            format="json",
+        )
+        for profile, pt in zip(profiles, (820, 820, 700, 900)):
+            profile.current_rank = "三段"
+            profile.current_pt = pt
+            profile.save(update_fields=("current_rank", "current_pt", "updated_at"))
+
+        response = self.client.get(reverse("record-summary"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["player_id"], self.players[0].player_id)
+        self.assertEqual(response.data["venue_rank"], 2)
+        self.assertEqual(response.data["rating"]["promotion_required_pt"], 1200)
+        self.assertEqual(response.data["statistics"]["total_matches"], 1)
+        self.assertEqual(response.data["statistics"]["first_rate"], 1.0)
+        self.assertEqual(response.data["average_rank"], 1.0)
+        self.assertEqual(len(response.data["recent_placements"]), 1)
+        self.assertEqual(response.data["recent_placements"][0]["rank"], 1)
+
+    def test_player_record_summary_is_public_to_authenticated_players(self):
+        response = self.client.get(
+            reverse(
+                "player-record-summary",
+                args=(self.players[1].player_id,),
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["player_id"], self.players[1].player_id)
+
+    def test_pending_legacy_player_cannot_view_record_summary(self):
+        pending_player = Player.objects.create(
+            player_id="pending_record_player",
+            current_venue=self.venue,
+            status=Player.Status.PENDING_LEGACY_RATING,
+        )
+        _, raw_token = PlayerAccessToken.issue(pending_player)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw_token}")
+
+        response = self.client.get(reverse("record-summary"))
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_competition_ranking_skips_rank_after_tie(self):
+        for player, pt in zip(self.players, (820, 820, 700, 900)):
+            profile = player.rating_profile
+            profile.current_pt = pt
+            profile.save(update_fields=("current_pt", "updated_at"))
+
+        response = self.client.get(
+            reverse("player-record-summary", args=(self.players[2].player_id,))
+        )
+
+        self.assertEqual(response.data["venue_rank"], 4)
 
     def test_manual_seating_is_preserved(self):
         player_ids = [player.player_id for player in self.players]
@@ -192,3 +323,230 @@ class PlayerApiTests(APITestCase):
             for participant in response.data["participants"]
         }
         self.assertEqual(returned, seats)
+
+    def test_tied_scores_use_east_south_west_north_order(self):
+        player_ids = [player.player_id for player in self.players]
+        seats = dict(zip(player_ids, MatchParticipant.Seat.values))
+        created = self.client.post(
+            reverse("match-create"),
+            {
+                "players": player_ids,
+                "automatic_seating": False,
+                "seats": seats,
+            },
+            format="json",
+        )
+        response = self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {
+                "scores": dict(zip(player_ids, (25_000, 25_000, 25_000, 25_000)))
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ranks = {
+            participant["seat"]: participant["rank"]
+            for participant in response.data["participants"]
+        }
+        self.assertEqual(
+            ranks,
+            {"EAST": 1, "SOUTH": 2, "WEST": 3, "NORTH": 4},
+        )
+
+    def test_search_excludes_player_in_active_match(self):
+        self.create_match()
+
+        response = self.client.get(reverse("player-search"), {"keyword": "player"})
+
+        self.assertEqual(response.data, [])
+
+    def test_creator_can_open_match_without_participating(self):
+        extra_players = []
+        for index in range(5, 9):
+            player = Player.objects.create(
+                player_id=f"helper_target_{index}",
+                current_venue=self.venue,
+            )
+            initialize_player_with_defaults(player)
+            VenueVisit.objects.create(
+                venue=self.venue,
+                player=player,
+                checked_in_at=timezone.now(),
+            )
+            extra_players.append(player)
+
+        response = self.client.post(
+            reverse("match-create"),
+            {
+                "players": [player.player_id for player in extra_players],
+                "automatic_seating": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn(
+            self.players[0].player_id,
+            [item["player_id"] for item in response.data["participants"]],
+        )
+
+    def test_second_score_submission_is_rejected_without_double_settlement(self):
+        created = self.create_match()
+        scores = dict(
+            zip(
+                [player.player_id for player in self.players],
+                (40_000, 30_000, 20_000, 10_000),
+            )
+        )
+        first = self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+        second = self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(second.data["error"]["code"], "match_already_completed")
+        self.assertEqual(
+            RatingTransaction.objects.filter(
+                match_id=created.data["id"],
+                event_type=RatingTransaction.EventType.MATCH_SETTLEMENT,
+            ).count(),
+            4,
+        )
+
+    def test_completed_match_releases_players_for_next_match(self):
+        created = self.create_match()
+        player_ids = [player.player_id for player in self.players]
+        scores = dict(zip(player_ids, (40_000, 30_000, 20_000, 10_000)))
+        self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+
+        response = self.client.post(
+            reverse("match-create"),
+            {"players": player_ids, "automatic_seating": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(
+            MatchParticipant.objects.filter(
+                match_id=created.data["id"],
+                is_active=True,
+            ).exists()
+        )
+
+    def test_platform_admin_can_invalidate_and_replay_later_matches(self):
+        player_ids = [player.player_id for player in self.players]
+        scores = dict(zip(player_ids, (40_000, 30_000, 20_000, 10_000)))
+        first = self.create_match()
+        self.client.post(
+            reverse("match-submit-scores", args=(first.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+        second = self.create_match()
+        self.client.post(
+            reverse("match-submit-scores", args=(second.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+        second_participant = MatchParticipant.objects.get(
+            match_id=second.data["id"],
+            player=self.players[0],
+        )
+        self.assertEqual(str(second_participant.r_before), "1530.00")
+
+        administrator = User.objects.create_superuser(
+            username="invalidate_admin",
+            password="temporary-test-password",
+        )
+        self.client.credentials()
+        self.client.force_login(administrator)
+        response = self.client.post(
+            reverse(
+                "platform_admin:matches_match_invalidate",
+                args=(first.data["id"],),
+            ),
+            {"reason": "确认该局为测试误录，需要整体无效化。"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        first_match = Match.objects.get(pk=first.data["id"])
+        self.assertEqual(first_match.status, Match.Status.COMPLETED)
+        self.assertIs(first_match.is_valid, False)
+        self.assertEqual(first_match.invalidated_by, administrator)
+        self.assertTrue(first_match.invalidated_at)
+        self.assertIn("测试误录", first_match.invalid_reason)
+        second_participant.refresh_from_db()
+        self.assertEqual(str(second_participant.r_before), "1500.00")
+        self.players[0].rating_profile.refresh_from_db()
+        self.players[0].statistics.refresh_from_db()
+        self.assertEqual(str(self.players[0].rating_profile.current_r), "1530.00")
+        self.assertEqual(self.players[0].statistics.total_matches, 1)
+        self.assertEqual(
+            RatingTransaction.objects.filter(match_id=first.data["id"]).count(),
+            0,
+        )
+        self.assertEqual(
+            RatingTransaction.objects.filter(match_id=second.data["id"]).count(),
+            4,
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                match_id=first.data["id"],
+                action=AuditLog.Action.INVALIDATE_MATCH,
+            ).exists()
+        )
+
+    def test_invalidate_button_only_appears_in_platform_admin(self):
+        created = self.create_match()
+        scores = dict(
+            zip(
+                [player.player_id for player in self.players],
+                (40_000, 30_000, 20_000, 10_000),
+            )
+        )
+        self.client.post(
+            reverse("match-submit-scores", args=(created.data["id"],)),
+            {"scores": scores},
+            format="json",
+        )
+        administrator = User.objects.create_superuser(
+            username="platform_only_admin",
+            password="temporary-test-password",
+        )
+        venue_staff = User.objects.create_user(
+            username="venue_only_staff",
+            password="temporary-test-password",
+            is_staff=True,
+            venue=self.venue,
+        )
+
+        self.client.credentials()
+        self.client.force_login(administrator)
+        platform_response = self.client.get(
+            reverse(
+                "platform_admin:matches_match_change",
+                args=(created.data["id"],),
+            )
+        )
+        self.assertContains(platform_response, "将该对局设为无效")
+
+        self.client.force_login(venue_staff)
+        venue_response = self.client.get(
+            reverse(
+                "venue_admin:matches_match_change",
+                args=(created.data["id"],),
+            )
+        )
+        self.assertNotContains(venue_response, "将该对局设为无效")

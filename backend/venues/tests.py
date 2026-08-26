@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import Player
+from matches.models import Match, MatchParticipant
 from venues.models import Venue, VenueVisit
 from venues.qr_codes import CHECK_IN, CHECK_OUT, create_attendance_qr_code
 from venues.serializers import VenueVisitSerializer
@@ -111,3 +112,31 @@ class VenueAttendanceTests(TestCase):
             self.player.full_clean()
 
         self.assertIn("已入场期间不能切换当前雀庄", str(context.exception))
+
+    def test_player_in_active_match_cannot_check_out(self):
+        VenueVisit.objects.create(
+            venue=self.venue,
+            player=self.player,
+            checked_in_at=timezone.now(),
+        )
+        match = Match.objects.create(
+            venue=self.venue,
+            created_by=self.player,
+        )
+        MatchParticipant.objects.create(
+            match=match,
+            player=self.player,
+            seat=MatchParticipant.Seat.EAST,
+        )
+        check_out_code = create_attendance_qr_code(
+            venue=self.venue,
+            action=CHECK_OUT,
+        )
+
+        with self.assertRaises(ValidationError) as context:
+            check_out_player(player=self.player, qr_code=check_out_code)
+
+        self.assertIn(
+            "玩家在对局内无法出场，请先结束当前对局",
+            str(context.exception.detail),
+        )

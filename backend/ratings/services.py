@@ -7,7 +7,6 @@ from ratings.models import RatingProfile, RatingTransaction
 from ratings.rules import (
     NEW_PLAYER_PT,
     NEW_PLAYER_R,
-    NEW_PLAYER_R_CALCULATION_MATCHES,
     NEW_PLAYER_RANK,
     RULESET_IDENTIFIER,
 )
@@ -28,7 +27,6 @@ def initialize_player_with_defaults(player: Player) -> Player:
     profile.current_rank = NEW_PLAYER_RANK
     profile.current_pt = NEW_PLAYER_PT
     profile.current_r = NEW_PLAYER_R
-    profile.r_calculation_matches = NEW_PLAYER_R_CALCULATION_MATCHES
     profile.initialized_at = initialized_at
     profile.save(
         update_fields=(
@@ -38,7 +36,6 @@ def initialize_player_with_defaults(player: Player) -> Player:
             "current_rank",
             "current_pt",
             "current_r",
-            "r_calculation_matches",
             "initialized_at",
             "updated_at",
         )

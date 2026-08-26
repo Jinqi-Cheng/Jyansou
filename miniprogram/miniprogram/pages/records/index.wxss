@@ -1,16 +1,177 @@
-.empty-card {
-  margin-top: 64rpx;
+.state-card,
+.hero-card,
+.metrics-card,
+.trend-card {
+  margin-top: 28rpx;
+}
+
+.state-card {
+  color: var(--color-muted);
+  font-size: 27rpx;
   text-align: center;
 }
 
-.empty-title {
-  font-size: 32rpx;
+.error-card {
+  border-color: #efb6c0;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.error-card .secondary-button {
+  margin-top: 22rpx;
+}
+
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  border-color: #b9caf5;
+  background: var(--color-blue-soft);
+}
+
+.hero-card::after {
+  position: absolute;
+  right: -34rpx;
+  bottom: -46rpx;
+  width: 150rpx;
+  height: 150rpx;
+  border: 24rpx solid rgba(197, 236, 69, 0.68);
+  border-radius: 50%;
+  content: "";
+}
+
+.hero-main,
+.hero-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hero-main {
+  padding-bottom: 28rpx;
+}
+
+.player-id {
+  max-width: 450rpx;
+  margin-top: 6rpx;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 44rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-badge {
+  flex: 0 0 auto;
+  padding: 11rpx 18rpx;
+  border: 1rpx solid #9ebbff;
+  border-radius: 14rpx;
+  background: var(--color-surface);
+  box-shadow: 0 5rpx 0 #b5c7ee;
+  color: var(--color-blue);
+  font-size: 23rpx;
+  font-weight: 800;
+}
+
+.hero-row {
+  min-height: 76rpx;
+  border-top: 1rpx solid rgba(40, 100, 220, 0.15);
+  color: var(--color-muted);
+  font-size: 24rpx;
+}
+
+.hero-value {
+  max-width: 68%;
+  color: var(--color-ink);
+  font-size: 27rpx;
+  font-weight: 700;
+  text-align: right;
+}
+
+.metrics-card {
+  padding-bottom: 24rpx;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
+  margin-top: 24rpx;
+}
+
+.metric-item {
+  min-width: 0;
+  padding: 23rpx 20rpx;
+  border: 1rpx solid #eee4db;
+  border-radius: 20rpx;
+  background: #fffaf5;
+}
+
+.metric-item:nth-child(1),
+.metric-item:nth-child(2) {
+  background: var(--color-lime-soft);
+}
+
+.metric-item:nth-child(3) {
+  background: var(--color-blue-soft);
+}
+
+.metric-wide {
+  grid-column: span 2;
+}
+
+.metric-value {
+  min-height: 44rpx;
+  margin-bottom: 5rpx;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 31rpx;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trend-card {
+  border-color: #d8d0df;
+  background: #fdfaff;
+}
+
+.chart-wrap {
+  margin-top: 22rpx;
+  padding: 18rpx 10rpx 4rpx;
+  border-radius: 20rpx;
+  background: var(--color-surface);
+}
+
+.rank-chart {
+  width: 100%;
+  height: 330rpx;
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10rpx 0 72rpx;
+  color: #918895;
+  font-size: 20rpx;
   font-weight: 600;
 }
 
 .empty-copy {
-  margin-top: 16rpx;
-  color: #68736f;
-  font-size: 26rpx;
+  margin-top: 24rpx;
+  padding: 26rpx;
+  border-radius: 18rpx;
+  background: #f4edf7;
+  color: var(--color-muted);
+  font-size: 25rpx;
   line-height: 1.6;
+  text-align: center;
+}
+
+.history-button {
+  width: 100%;
+  margin-top: 32rpx;
 }

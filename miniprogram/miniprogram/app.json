@@ -1,33 +1,43 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/start-match/index",
+    "pages/current-match/index",
     "pages/records/index",
+    "pages/history/index",
+    "pages/player-record/index",
     "pages/profile/index"
   ],
   "window": {
-    "backgroundTextStyle": "light",
-    "navigationBarBackgroundColor": "#173f35",
-    "navigationBarTextStyle": "white",
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#fff8ee",
+    "navigationBarTextStyle": "black",
     "navigationBarTitleText": "谷喵雀庄助手",
-    "backgroundColor": "#f4f1e8"
+    "backgroundColor": "#fff8ee"
   },
   "tabBar": {
-    "color": "#757575",
-    "selectedColor": "#173f35",
-    "backgroundColor": "#fffdf7",
+    "color": "#706779",
+    "selectedColor": "#d92f52",
+    "backgroundColor": "#ffffff",
     "borderStyle": "black",
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "首页"
+        "text": "首页",
+        "iconPath": "assets/tabbar/home.png",
+        "selectedIconPath": "assets/tabbar/home-active.png"
       },
       {
         "pagePath": "pages/records/index",
-        "text": "战绩"
+        "text": "战绩",
+        "iconPath": "assets/tabbar/records.png",
+        "selectedIconPath": "assets/tabbar/records-active.png"
       },
       {
         "pagePath": "pages/profile/index",
-        "text": "我的"
+        "text": "我的",
+        "iconPath": "assets/tabbar/profile.png",
+        "selectedIconPath": "assets/tabbar/profile-active.png"
       }
     ]
   },

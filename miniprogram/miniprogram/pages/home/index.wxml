@@ -3,6 +3,12 @@
     <view class="eyebrow">谷喵雀庄助手</view>
     <view class="title">今天，也来一局吧</view>
     <view class="subtitle">四人立直麻将 · 记录每一场认真对局</view>
+    <view class="hero-tiles" aria-hidden="true">
+      <view class="hero-tile tile-east">东</view>
+      <view class="hero-tile tile-south">南</view>
+      <view class="hero-tile tile-west">西</view>
+      <view class="hero-tile tile-north">北</view>
+    </view>
   </view>
 
   <view class="action-card card">

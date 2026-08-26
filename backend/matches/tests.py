@@ -58,16 +58,6 @@ class MatchModelTests(TestCase):
 
     def test_assign_ranks_uses_score_order(self):
         self.create_participants((25_000, 40_000, 10_000, 25_000 + 0))
-
-        with self.assertRaisesMessage(ValidationError, "同分顺位规则"):
-            self.match.assign_ranks()
-
-        self.match.participants.filter(
-            player=self.players[3],
-        ).update(final_score=25_100)
-        self.match.participants.filter(
-            player=self.players[0],
-        ).update(final_score=24_900)
         self.match.assign_ranks()
 
         ranks = {
@@ -75,8 +65,8 @@ class MatchModelTests(TestCase):
             for participant in self.match.participants.all()
         }
         self.assertEqual(ranks[self.players[1].id], 1)
-        self.assertEqual(ranks[self.players[3].id], 2)
-        self.assertEqual(ranks[self.players[0].id], 3)
+        self.assertEqual(ranks[self.players[0].id], 2)
+        self.assertEqual(ranks[self.players[3].id], 3)
         self.assertEqual(ranks[self.players[2].id], 4)
 
     def test_cross_venue_player_cannot_join(self):
@@ -107,3 +97,14 @@ class MatchModelTests(TestCase):
 
         with self.assertRaisesMessage(ValidationError, "状态正常"):
             participant.full_clean()
+
+    def test_active_match_locks_player_profile_fields(self):
+        MatchParticipant.objects.create(
+            match=self.match,
+            player=self.players[0],
+            seat=MatchParticipant.Seat.EAST,
+        )
+        self.players[0].phone = "13800000001"
+
+        with self.assertRaisesMessage(ValidationError, "玩家在对局内"):
+            self.players[0].save()

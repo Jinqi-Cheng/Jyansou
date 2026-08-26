@@ -1,0 +1,46 @@
+<view class="page">
+  <view class="eyebrow">PLAYER RECORD</view>
+  <view class="title">玩家战绩</view>
+  <view class="subtitle">你可以查看该玩家的总战绩，但不能查看其历史对局明细。</view>
+
+  <view wx:if="{{loading && !summary}}" class="state-card card">正在加载玩家战绩…</view>
+  <view wx:elif="{{errorMessage}}" class="state-card card error-card">
+    <view>{{errorMessage}}</view>
+    <button class="secondary-button" bindtap="handleRetry">重新加载</button>
+  </view>
+
+  <block wx:elif="{{summary}}">
+    <view class="hero-card card">
+      <view class="hero-main">
+        <view><view class="field-label">玩家 ID</view><view class="player-id">{{summary.playerId}}</view></view>
+        <view class="rank-badge">{{summary.venueRank}}</view>
+      </view>
+      <view class="hero-row"><text>所属雀庄</text><text class="hero-value">{{summary.venueName}}</text></view>
+      <view class="hero-row"><text>当前段位 / PT</text><text class="hero-value">{{summary.rankAndPt}}</text></view>
+    </view>
+
+    <view class="metrics-card card">
+      <view class="section-title">总数据</view>
+      <view class="metrics-grid">
+        <view class="metric-item"><view class="metric-value">{{summary.totalMatches}}</view><view class="field-label">总对局数</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.currentR}}</view><view class="field-label">R 值</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.firstRate}}</view><view class="field-label">一位率</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.secondRate}}</view><view class="field-label">二位率</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.thirdRate}}</view><view class="field-label">三位率</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.fourthRate}}</view><view class="field-label">四位率</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.highestScore}}</view><view class="field-label">最高点数</view></view>
+        <view class="metric-item"><view class="metric-value">{{summary.averageRank}}</view><view class="field-label">平均顺位</view></view>
+        <view class="metric-item metric-wide"><view class="metric-value">{{summary.averageScore}}</view><view class="field-label">平均点数</view></view>
+      </view>
+    </view>
+
+    <view class="trend-card card">
+      <view class="section-title">最近 10 场顺位</view>
+      <view wx:if="{{recentPlacements.length}}" class="chart-wrap">
+        <canvas id="rankChart" canvas-id="rankChart" class="rank-chart"></canvas>
+        <view class="chart-axis"><text>较早</text><text>最近</text></view>
+      </view>
+      <view wx:else class="empty-copy">还没有系统内有效对局。</view>
+    </view>
+  </block>
+</view>

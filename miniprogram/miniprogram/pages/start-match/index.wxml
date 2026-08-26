@@ -1,0 +1,89 @@
+<view class="page start-page">
+  <view class="eyebrow">NEW MATCH</view>
+  <view class="title">开始对局</view>
+  <view class="subtitle">选择四名已入场且空闲的玩家。</view>
+
+  <view wx:if="{{loading}}" class="card loading-card">正在读取玩家信息…</view>
+
+  <block wx:else>
+    <view class="card slots-card">
+      <view class="section-title">本桌玩家 {{selectedPlayers.length}} / 4</view>
+      <view wx:for="{{[0, 1, 2, 3]}}" wx:key="*this" class="player-slot">
+        <block wx:if="{{selectedPlayers[index]}}">
+          <view class="slot-number">{{index + 1}}</view>
+          <view class="slot-player">{{selectedPlayers[index].player_id}}</view>
+          <view
+            class="remove-action"
+            data-player-id="{{selectedPlayers[index].player_id}}"
+            bindtap="handleRemovePlayer"
+          >移除</view>
+        </block>
+        <block wx:else>
+          <view class="slot-number empty">{{index + 1}}</view>
+          <view class="slot-placeholder">请选择玩家</view>
+        </block>
+      </view>
+    </view>
+
+    <view wx:if="{{selectedPlayers.length < 4}}" class="card search-card">
+      <view class="section-title">搜索同桌玩家</view>
+      <view class="search-row">
+        <input
+          class="search-input"
+          value="{{keyword}}"
+          placeholder="输入玩家 ID"
+          confirm-type="search"
+          bindinput="handleKeywordInput"
+          bindconfirm="handleSearch"
+        />
+        <button class="search-button" loading="{{searching}}" bindtap="handleSearch">搜索</button>
+      </view>
+      <view
+        wx:for="{{searchResults}}"
+        wx:key="player_id"
+        class="search-result"
+        data-player-id="{{item.player_id}}"
+        bindtap="handleSelectPlayer"
+      >
+        <text>{{item.player_id}}</text>
+        <text class="add-text">选择</text>
+      </view>
+      <view wx:if="{{keyword && !searching && searchResults.length === 0}}" class="empty-copy">
+        没有可选择的玩家
+      </view>
+    </view>
+
+    <view wx:if="{{selectedPlayers.length === 4}}" class="card seating-card">
+      <checkbox-group bindchange="handleAutomaticChange">
+        <label class="automatic-row">
+          <checkbox value="automatic" checked="{{automaticSeating}}" color="#d92f52" />
+          <text>自动摸风</text>
+        </label>
+      </checkbox-group>
+
+      <view wx:if="{{!automaticSeating}}" class="manual-seats">
+        <view wx:for="{{seatSlots}}" wx:key="seat" class="manual-seat-row">
+          <view class="seat-badge">{{item.name}}</view>
+          <picker
+            mode="selector"
+            range="{{selectedPlayers}}"
+            range-key="player_id"
+            data-seat="{{item.seat}}"
+            bindchange="handleSeatChange"
+          >
+            <view class="seat-picker {{item.playerId ? '' : 'placeholder'}}">
+              {{item.playerId || "选择玩家"}}
+            </view>
+          </picker>
+        </view>
+      </view>
+    </view>
+
+    <button
+      class="primary-button start-button"
+      loading="{{submitting}}"
+      disabled="{{!canStart || submitting}}"
+      bindtap="handleStartMatch"
+    >开始对局</button>
+  </block>
+</view>

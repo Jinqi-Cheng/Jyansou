@@ -30,6 +30,57 @@ RANK_RULES = (
 )
 RANK_CHOICES = tuple((rank, rank) for rank, _ in RANK_RULES)
 RANK_PROMOTION_REQUIREMENTS = dict(RANK_RULES)
+RANK_ORDER = tuple(rank for rank, _ in RANK_RULES)
+
+RANK_INITIAL_PT = {
+    "新人": 0,
+    "9级": 0,
+    "8级": 0,
+    "7级": 0,
+    "6级": 0,
+    "5级": 0,
+    "4级": 0,
+    "3级": 0,
+    "2级": 0,
+    "1级": 0,
+    "初段": 200,
+    "二段": 400,
+    "三段": 600,
+    "四段": 800,
+    "五段": 1000,
+    "六段": 1200,
+    "七段": 1400,
+    "八段": 1600,
+    "九段": 1800,
+    "十段": 2000,
+    "天凤位": None,
+}
+
+RANK_FOURTH_PT = {
+    "新人": 0,
+    "9级": 0,
+    "8级": 0,
+    "7级": 0,
+    "6级": 0,
+    "5级": 0,
+    "4级": 0,
+    "3级": 0,
+    "2级": -15,
+    "1级": -30,
+    "初段": -45,
+    "二段": -60,
+    "三段": -75,
+    "四段": -90,
+    "五段": -105,
+    "六段": -120,
+    "七段": -135,
+    "八段": -150,
+    "九段": -165,
+    "十段": -180,
+    "天凤位": None,
+}
+
+RANK_BASE_R_CHANGE = {1: 30, 2: 10, 3: -10, 4: -30}
 
 
 def rank_pt_validation_error(rank, pt, *, allow_empty=False):
@@ -53,4 +104,3 @@ def rank_pt_validation_error(rank, pt, *, allow_empty=False):
 NEW_PLAYER_RANK = "新人"
 NEW_PLAYER_PT = 0
 NEW_PLAYER_R = Decimal("1500.00")
-NEW_PLAYER_R_CALCULATION_MATCHES = 0

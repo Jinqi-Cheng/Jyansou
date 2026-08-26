@@ -1,6 +1,11 @@
 import { checkIn, checkOut, getAttendance } from "../../services/attendance"
 import { getMe } from "../../services/player"
-import type { AttendanceResponse, AttendanceStatus } from "../../types/api"
+import { getCurrentMatch } from "../../services/matches"
+import type {
+  AttendanceResponse,
+  AttendanceStatus,
+  MatchResponse,
+} from "../../types/api"
 import { ApiRequestError, getAccessToken } from "../../utils/request"
 
 
@@ -35,6 +40,7 @@ Page({
     attendanceLoading: true,
     actionLoading: false,
     currentVenueName: "",
+    currentMatch: null as MatchResponse | null,
   },
 
   async onShow() {
@@ -43,7 +49,7 @@ Page({
       return
     }
     try {
-      const me = await getMe()
+      const [me, currentMatch] = await Promise.all([getMe(), getCurrentMatch()])
       if (me.status !== "ACTIVE") {
         wx.switchTab({ url: "/pages/profile/index" })
         return
@@ -53,6 +59,8 @@ Page({
         isCheckedIn: me.attendance_status === "CHECKED_IN",
         attendanceLoading: false,
         currentVenueName: me.current_venue?.name || "",
+        currentMatch,
+        hasActiveMatch: Boolean(currentMatch),
       })
     } catch {
       if (!getAccessToken()) {
@@ -134,9 +142,12 @@ Page({
   },
 
   handlePrimaryAction() {
-    wx.showToast({
-      title: "功能即将开放",
-      icon: "none",
-    })
+    if (this.data.currentMatch) {
+      wx.navigateTo({
+        url: `/pages/current-match/index?matchId=${this.data.currentMatch.id}`,
+      })
+      return
+    }
+    wx.navigateTo({ url: "/pages/start-match/index" })
   },
 })

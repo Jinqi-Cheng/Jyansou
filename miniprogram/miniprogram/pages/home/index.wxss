@@ -1,62 +1,131 @@
 .home-page {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding-bottom: 96rpx;
+  overflow: hidden;
+  padding-top: 64rpx;
 }
 
+.home-page .eyebrow {
+  background: var(--color-lime);
+  color: var(--color-ink);
+  letter-spacing: 1rpx;
+}
+
+.home-page .title {
+  max-width: 560rpx;
+  margin-top: 24rpx;
+  font-size: 58rpx;
+}
+
+.hero-tiles {
+  display: flex;
+  align-items: flex-end;
+  gap: 14rpx;
+  height: 104rpx;
+  margin-top: 40rpx;
+  padding-left: 8rpx;
+}
+
+.hero-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72rpx;
+  height: 82rpx;
+  border: 1rpx solid var(--color-border);
+  border-radius: 16rpx 16rpx 12rpx 12rpx;
+  background: var(--color-surface);
+  box-shadow: 0 7rpx 0 #d8cec3;
+  color: var(--color-ink);
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.tile-east { transform: rotate(-5deg); color: var(--color-primary); }
+.tile-south { transform: translateY(-8rpx) rotate(2deg); background: var(--color-lime-soft); }
+.tile-west { transform: rotate(-2deg); color: var(--color-blue); }
+.tile-north { transform: translateY(5rpx) rotate(5deg); color: #756680; }
+
 .action-card {
-  margin-top: 120rpx;
-  text-align: center;
+  position: relative;
+  margin-top: 64rpx;
+  padding: 36rpx 32rpx 40rpx;
+  border-color: #ded2c6;
+  box-shadow: var(--shadow-card);
+}
+
+.action-card::before {
+  position: absolute;
+  top: 26rpx;
+  right: 28rpx;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: var(--color-blue);
+  content: "";
 }
 
 .venue-name {
-  color: #173f35;
-  font-size: 34rpx;
-  font-weight: 600;
+  max-width: 85%;
+  color: var(--color-ink);
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .attendance-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 18rpx;
-  margin: 22rpx 0 28rpx;
+  justify-content: space-between;
+  margin: 20rpx 0 30rpx;
 }
 
 .action-label {
-  color: #68736f;
+  color: var(--color-muted);
   font-size: 24rpx;
+  font-weight: 600;
 }
 
 .attendance-badge {
-  padding: 8rpx 18rpx;
-  border-radius: 999rpx;
-  color: #7a4c21;
-  background: #f5e2c7;
-  font-size: 24rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 12rpx;
+  color: #8b5b08;
+  background: var(--color-warning-soft);
+  font-size: 23rpx;
+  font-weight: 700;
 }
 
 .attendance-badge.checked-in {
-  color: #ffffff;
-  background: #2f725e;
+  color: var(--color-success);
+  background: var(--color-success-soft);
 }
 
 .action-button {
-  height: 112rpx;
-  line-height: 112rpx;
+  width: 100%;
+  min-height: 104rpx;
+  margin: 0;
 }
 
 .checkout-button {
-  background: #8a4b3b;
+  border: 2rpx solid var(--color-border);
+  background: var(--color-surface) !important;
+  box-shadow: none;
+  color: var(--color-danger) !important;
+}
+
+.checkout-button:active {
+  transform: none;
+  background: var(--color-danger-soft) !important;
 }
 
 .match-action {
-  margin-top: 46rpx;
-  padding-top: 38rpx;
-  border-top: 1rpx solid #e2ded3;
+  margin-top: 36rpx;
+  padding-top: 32rpx;
+  border-top: 1rpx dashed var(--color-border);
 }
 
 .match-action .action-label {
-  margin-bottom: 24rpx;
+  display: block;
+  margin-bottom: 18rpx;
+  color: var(--color-primary);
 }

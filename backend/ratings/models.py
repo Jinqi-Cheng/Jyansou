@@ -46,11 +46,6 @@ class RatingProfile(models.Model):
         null=True,
         blank=True,
     )
-    r_calculation_matches = models.PositiveIntegerField(
-        "R 计算对局数",
-        default=0,
-        help_text="仅用于 R 值 K 系数；与系统内实际完成的总对局数分开记录。",
-    )
     initialized_by = models.ForeignKey(
         User,
         verbose_name="初始值录入人",
@@ -184,6 +179,33 @@ class PlayerStatistics(models.Model):
         related_name="statistics",
     )
     total_matches = models.PositiveIntegerField("总对局数", default=0)
+    historical_matches = models.PositiveIntegerField(
+        "历史迁移对局数",
+        default=0,
+        help_text="历史玩家迁移时的对局数基线，不包含系统内新完成的对局。",
+    )
+    historical_highest_score = models.IntegerField(
+        "历史最高点数", null=True, blank=True
+    )
+    historical_average_score = models.DecimalField(
+        "历史平均点数",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    historical_first_count = models.PositiveIntegerField(
+        "历史一位次数", default=0
+    )
+    historical_second_count = models.PositiveIntegerField(
+        "历史二位次数", default=0
+    )
+    historical_third_count = models.PositiveIntegerField(
+        "历史三位次数", default=0
+    )
+    historical_fourth_count = models.PositiveIntegerField(
+        "历史四位次数", default=0
+    )
     highest_score = models.IntegerField("最高点数", null=True, blank=True)
     average_score = models.DecimalField(
         "平均点数",

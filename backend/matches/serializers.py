@@ -27,6 +27,9 @@ class MatchSerializer(serializers.ModelSerializer):
     created_by = serializers.CharField(source="created_by.player_id", read_only=True)
     participants = MatchParticipantSerializer(many=True, read_only=True)
     rating_calculation_status = serializers.SerializerMethodField()
+    score_submitted_by = serializers.CharField(
+        source="score_submitted_by.player_id", read_only=True
+    )
 
     class Meta:
         model = Match
@@ -40,6 +43,9 @@ class MatchSerializer(serializers.ModelSerializer):
             "ruleset_version",
             "started_at",
             "completed_at",
+            "is_valid",
+            "score_submitted_by",
+            "score_submitted_at",
             "participants",
             "rating_calculation_status",
         )
@@ -47,12 +53,40 @@ class MatchSerializer(serializers.ModelSerializer):
     def get_rating_calculation_status(self, obj):
         if obj.status != Match.Status.COMPLETED:
             return "NOT_APPLICABLE"
+        if obj.is_valid is False:
+            return "INVALIDATED"
         if any(
-            participant.pt_delta is None or participant.r_delta is None
+            participant.r_delta is None
+            or (
+                participant.pt_delta is None
+                and participant.rank_before != "天凤位"
+            )
             for participant in obj.participants.all()
         ):
             return "PENDING_RULESET"
         return "COMPLETED"
+
+
+class MatchRecordSerializer(serializers.ModelSerializer):
+    venue = VenueSerializer(read_only=True)
+    participants = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Match
+        fields = (
+            "id",
+            "venue",
+            "started_at",
+            "completed_at",
+            "participants",
+        )
+
+    def get_participants(self, obj):
+        participants = sorted(
+            obj.participants.all(),
+            key=lambda item: item.rank if item.rank is not None else 99,
+        )
+        return MatchParticipantSerializer(participants, many=True).data
 
 
 class MatchCreateSerializer(serializers.Serializer):

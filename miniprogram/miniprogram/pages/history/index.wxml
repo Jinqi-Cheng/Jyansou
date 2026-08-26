@@ -1,0 +1,35 @@
+<view class="page">
+  <view class="back-link" bindtap="handleBack">← 返回战绩</view>
+  <view class="eyebrow">HISTORY</view>
+  <view class="title">历史对局</view>
+  <view class="subtitle">仅展示谷喵系统内已结束且有效的对局，按开局时间由近到远排列。</view>
+
+  <view wx:if="{{loading && !records.length}}" class="state-card card">正在加载历史对局…</view>
+  <view wx:elif="{{errorMessage && !records.length}}" class="state-card card error-card">
+    <view>{{errorMessage}}</view>
+    <button class="secondary-button" bindtap="handleRetry">重新加载</button>
+  </view>
+  <view wx:elif="{{!records.length}}" class="state-card card">
+    <view class="empty-title">还没有历史对局</view>
+    <view class="empty-copy">完成第一场有效对局后，这里会生成对局卡片。</view>
+  </view>
+
+  <view wx:for="{{records}}" wx:key="id" class="match-card card">
+    <view class="match-title">{{item.title}}</view>
+    <view class="participant-grid">
+      <view wx:for="{{item.participants}}" wx:for-item="participant" wx:key="player_id" class="participant-column">
+        <view class="placement">{{participant.rank}}位</view>
+        <view class="player-link" data-player-id="{{participant.player_id}}" bindtap="handlePlayerTap">{{participant.player_id}}</view>
+        <view class="seat">{{participant.seat_name}}</view>
+        <view class="score">{{participant.scoreText}}</view>
+      </view>
+    </view>
+    <view class="change-row">
+      <view><text class="change-label">PT 变化</text><text class="change-value">{{item.ptChange}}</text></view>
+      <view><text class="change-label">R 变化</text><text class="change-value">{{item.rChange}}</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{loadingMore}}" class="footer-state">正在加载更多…</view>
+  <view wx:elif="{{records.length && !hasMore}}" class="footer-state">已经到底了</view>
+</view>

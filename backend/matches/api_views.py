@@ -6,6 +6,7 @@ from accounts.authentication import PlayerTokenAuthentication
 from matches.models import Match
 from matches.serializers import (
     MatchCreateSerializer,
+    MatchRecordSerializer,
     MatchSerializer,
     ScoreSubmissionSerializer,
 )
@@ -31,6 +32,7 @@ class CurrentMatchAPIView(PlayerMatchAPIView):
         match = (
             Match.objects.filter(
                 participants__player=request.user,
+                participants__is_active=True,
                 status=Match.Status.IN_PROGRESS,
             )
             .select_related("venue", "created_by")
@@ -64,15 +66,16 @@ class SubmitScoresAPIView(PlayerMatchAPIView):
 
 class RecordListAPIView(generics.ListAPIView):
     authentication_classes = (PlayerTokenAuthentication,)
-    serializer_class = MatchSerializer
+    serializer_class = MatchRecordSerializer
 
     def get_queryset(self):
         return (
             Match.objects.filter(
                 participants__player=self.request.user,
                 status=Match.Status.COMPLETED,
+                is_valid=True,
             )
             .select_related("venue", "created_by")
             .prefetch_related("participants__player")
-            .order_by("-completed_at")
+            .order_by("-started_at")
         )

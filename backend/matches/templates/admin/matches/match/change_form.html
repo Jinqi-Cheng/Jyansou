@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% load i18n admin_urls %}
+
+{% block object-tools-items %}
+  {% if show_invalidate_match_button %}
+    <li><a href="{{ invalidate_match_url }}" class="deletelink">将该对局设为无效</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

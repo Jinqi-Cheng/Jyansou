@@ -47,6 +47,13 @@ class User(AbstractUser):
 
 
 class Player(models.Model):
+    MATCH_LOCKED_FIELDS = (
+        "player_id",
+        "phone",
+        "current_venue_id",
+        "status",
+        "initialization_source",
+    )
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "正常"
         PENDING_LEGACY_RATING = "PENDING_LEGACY_RATING", "历史段位待录入"
@@ -153,11 +160,22 @@ class Player(models.Model):
             self.phone = self.phone.strip()
         previous_venue_id = None
         if self.pk:
-            previous_venue_id = (
-                type(self).objects.filter(pk=self.pk)
-                .values_list("current_venue_id", flat=True)
-                .first()
-            )
+            previous = type(self).objects.filter(pk=self.pk).values(
+                *self.MATCH_LOCKED_FIELDS
+            ).first()
+            previous_venue_id = previous["current_venue_id"] if previous else None
+            if previous:
+                changed_fields = [
+                    field
+                    for field in self.MATCH_LOCKED_FIELDS
+                    if previous[field] != getattr(self, field)
+                ]
+                if changed_fields and self.match_participations.filter(
+                    is_active=True
+                ).exists():
+                    raise ValidationError(
+                        "玩家在对局内，不能修改玩家 ID、手机号、所属雀庄或状态。"
+                    )
         super().save(*args, **kwargs)
         if self.current_venue_id and self.current_venue_id != previous_venue_id:
             membership, _ = PlayerVenueMembership.objects.get_or_create(
@@ -206,10 +224,33 @@ class LegacyPlayerRecord(models.Model):
         help_text="天凤位不再计算 PT，应留空。",
     )
     current_r = models.DecimalField("当前 R 值", max_digits=8, decimal_places=2)
-    r_calculation_matches = models.PositiveIntegerField(
-        "R 计算对局数",
-        default=0,
-        help_text="如果旧数据没有该值，可暂填 0，导入前建议向雀庄确认。",
+    historical_total_matches = models.PositiveIntegerField(
+        "历史总对局数",
+        null=True,
+        blank=True,
+        help_text="历史时期实际完成的总对局数；认领后同时作为 R 公式的初始对局数。",
+    )
+    historical_first_count = models.PositiveIntegerField(
+        "历史一位次数", null=True, blank=True
+    )
+    historical_second_count = models.PositiveIntegerField(
+        "历史二位次数", null=True, blank=True
+    )
+    historical_third_count = models.PositiveIntegerField(
+        "历史三位次数", null=True, blank=True
+    )
+    historical_fourth_count = models.PositiveIntegerField(
+        "历史四位次数", null=True, blank=True
+    )
+    historical_highest_score = models.IntegerField(
+        "历史最高点数", null=True, blank=True
+    )
+    historical_average_score = models.DecimalField(
+        "历史平均点数",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
     )
     claim_status = models.CharField(
         "认领状态",
@@ -255,6 +296,27 @@ class LegacyPlayerRecord(models.Model):
     def __str__(self) -> str:
         return f"{self.player_id} · {self.get_claim_status_display()}"
 
+    @property
+    def has_complete_historical_statistics(self) -> bool:
+        count_values = (
+            self.historical_total_matches,
+            self.historical_first_count,
+            self.historical_second_count,
+            self.historical_third_count,
+            self.historical_fourth_count,
+        )
+        if any(value is None for value in count_values):
+            return False
+        if self.historical_total_matches == 0:
+            return (
+                self.historical_highest_score is None
+                and self.historical_average_score is None
+            )
+        return (
+            self.historical_highest_score is not None
+            and self.historical_average_score is not None
+        )
+
     def clean(self) -> None:
         super().clean()
         errors = {}
@@ -267,6 +329,55 @@ class LegacyPlayerRecord(models.Model):
             errors["claimed_player"] = "待确认或已认领档案必须关联玩家。"
         if self.claim_status == self.ClaimStatus.CLAIMED and not self.confirmed_by_id:
             errors["confirmed_by"] = "已认领档案必须记录确认人。"
+
+        historical_fields = (
+            "historical_total_matches",
+            "historical_first_count",
+            "historical_second_count",
+            "historical_third_count",
+            "historical_fourth_count",
+            "historical_highest_score",
+            "historical_average_score",
+        )
+        if any(getattr(self, field) is not None for field in historical_fields):
+            required_count_fields = historical_fields[:5]
+            for field in required_count_fields:
+                if getattr(self, field) is None:
+                    errors[field] = "补录历史统计时，该字段不能为空。"
+
+            count_values = [getattr(self, field) for field in required_count_fields]
+            if all(value is not None for value in count_values):
+                total_matches, *rank_counts = count_values
+                if sum(rank_counts) != total_matches:
+                    errors["historical_total_matches"] = (
+                        "历史一至四位次数之和必须等于历史总对局数。"
+                    )
+                if total_matches == 0:
+                    if self.historical_highest_score is not None:
+                        errors["historical_highest_score"] = (
+                            "历史总对局数为 0 时，历史最高点数应留空。"
+                        )
+                    if self.historical_average_score is not None:
+                        errors["historical_average_score"] = (
+                            "历史总对局数为 0 时，历史平均点数应留空。"
+                        )
+                else:
+                    if self.historical_highest_score is None:
+                        errors["historical_highest_score"] = (
+                            "有历史对局时必须填写历史最高点数。"
+                        )
+                    if self.historical_average_score is None:
+                        errors["historical_average_score"] = (
+                            "有历史对局时必须填写历史平均点数。"
+                        )
+            if (
+                self.historical_highest_score is not None
+                and self.historical_average_score is not None
+                and self.historical_highest_score < self.historical_average_score
+            ):
+                errors["historical_highest_score"] = (
+                    "历史最高点数不能低于历史平均点数。"
+                )
         if errors:
             raise ValidationError(errors)
 

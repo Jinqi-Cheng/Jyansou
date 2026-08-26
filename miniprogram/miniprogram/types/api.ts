@@ -31,6 +31,10 @@ export interface RatingProfile {
   initialized: boolean
 }
 
+export interface RecordRatingProfile extends RatingProfile {
+  promotion_required_pt: number | null
+}
+
 export interface PlayerStatistics {
   total_matches: number
   highest_score: number | null
@@ -91,4 +95,76 @@ export interface WeChatRegistrationRequest {
 export interface UseDefaultRatingRequest {
   player_id: string
   phone: string
+}
+
+export type MatchSeat = "EAST" | "SOUTH" | "WEST" | "NORTH"
+export type MatchStatus = "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
+
+export interface PlayerSummary {
+  player_id: string
+  status: MeResponse["status"]
+}
+
+export interface MatchParticipant {
+  player_id: string
+  seat: MatchSeat
+  seat_name: string
+  final_score: number | null
+  rank: number | null
+  pt_delta: number | null
+  r_delta: number | null
+}
+
+export interface MatchResponse {
+  id: string
+  venue: Venue
+  status: MatchStatus
+  created_by: string
+  automatic_seating: boolean
+  ruleset_code: string
+  ruleset_version: string
+  started_at: string
+  completed_at: string | null
+  is_valid: boolean | null
+  score_submitted_by: string | null
+  score_submitted_at: string | null
+  participants: MatchParticipant[]
+  rating_calculation_status: "NOT_APPLICABLE" | "PENDING_RULESET" | "COMPLETED" | "INVALIDATED"
+}
+
+export interface MatchCreateRequest {
+  players: string[]
+  automatic_seating: boolean
+  seats?: Record<string, MatchSeat>
+}
+
+export interface RecentPlacement {
+  match_id: string
+  started_at: string
+  rank: number
+}
+
+export interface RecordSummary {
+  player_id: string
+  venue: Venue | null
+  venue_rank: number | null
+  rating: RecordRatingProfile
+  statistics: PlayerStatistics
+  average_rank: number | null
+  recent_placements: RecentPlacement[]
+}
+
+export interface MatchRecord {
+  id: string
+  venue: Venue
+  started_at: string
+  completed_at: string
+  participants: MatchParticipant[]
+}
+
+export interface PaginatedResponse<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
 }

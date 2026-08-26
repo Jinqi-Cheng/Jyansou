@@ -94,6 +94,14 @@ def check_out_player(*, player, qr_code):
     if payload["action"] != CHECK_OUT:
         raise ValidationError("已经在场内")
 
+    from matches.models import MatchParticipant
+
+    if MatchParticipant.objects.filter(
+        player=locked_player,
+        is_active=True,
+    ).exists():
+        raise ValidationError("玩家在对局内无法出场，请先结束当前对局")
+
     visit = (
         VenueVisit.objects.select_for_update()
         .select_related("venue", "player")

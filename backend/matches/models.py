@@ -48,6 +48,32 @@ class Match(models.Model):
     )
     started_at = models.DateTimeField("开始时间", default=timezone.now)
     completed_at = models.DateTimeField("结束时间", null=True, blank=True)
+    is_valid = models.BooleanField(
+        "对局是否有效",
+        null=True,
+        blank=True,
+        default=None,
+        help_text="进行中和已取消为空；正常已结束为是；无效化后的已结束对局为否。",
+    )
+    score_submitted_by = models.ForeignKey(
+        Player,
+        verbose_name="成绩提交人",
+        on_delete=models.PROTECT,
+        related_name="submitted_match_scores",
+        null=True,
+        blank=True,
+    )
+    score_submitted_at = models.DateTimeField("成绩提交时间", null=True, blank=True)
+    invalidated_at = models.DateTimeField("无效化时间", null=True, blank=True)
+    invalidated_by = models.ForeignKey(
+        User,
+        verbose_name="无效化操作人",
+        on_delete=models.PROTECT,
+        related_name="invalidated_matches",
+        null=True,
+        blank=True,
+    )
+    invalid_reason = models.TextField("无效原因", blank=True)
     cancelled_at = models.DateTimeField("取消时间", null=True, blank=True)
     cancelled_by = models.ForeignKey(
         User,
@@ -117,6 +143,15 @@ class Match(models.Model):
                 errors["status"] = "只有进行中的对局可以取消。"
         if self.status == self.Status.CANCELLED and not self.cancel_reason.strip():
             errors["cancel_reason"] = "取消对局时必须填写取消原因。"
+        if self.status != self.Status.COMPLETED and self.is_valid is not None:
+            errors["is_valid"] = "进行中或已取消的对局不能设置有效性。"
+        if self.is_valid is False:
+            if not self.invalid_reason.strip():
+                errors["invalid_reason"] = "将已结束对局设为无效时必须填写原因。"
+            if not self.invalidated_by_id:
+                errors["invalidated_by"] = "必须记录无效化操作人。"
+            if not self.invalidated_at:
+                errors["invalidated_at"] = "必须记录无效化时间。"
         if errors:
             raise ValidationError(errors)
 
@@ -129,13 +164,23 @@ class Match(models.Model):
             raise ValidationError("完成对局前必须填写四名玩家的最终得分。")
         if sum(scores) != 100_000:
             raise ValidationError("四名玩家的最终得分之和必须等于 100000。")
-        if len(set(scores)) != 4:
-            raise ValidationError("同分顺位规则尚未确定，暂时不能结算同分对局。")
+        if any(score % 100 != 0 for score in scores):
+            raise ValidationError("四名玩家的最终得分必须是 100 的整数倍。")
 
     def assign_ranks(self) -> None:
         self.validate_completion()
+        seat_priority = {
+            MatchParticipant.Seat.EAST: 0,
+            MatchParticipant.Seat.SOUTH: 1,
+            MatchParticipant.Seat.WEST: 2,
+            MatchParticipant.Seat.NORTH: 3,
+        }
+        participants = sorted(
+            self.participants.all(),
+            key=lambda item: (-item.final_score, seat_priority[item.seat]),
+        )
         for rank, participant in enumerate(
-            self.participants.order_by("-final_score"),
+            participants,
             start=1,
         ):
             if participant.rank != rank:
@@ -174,6 +219,24 @@ class MatchParticipant(models.Model):
         blank=True,
         editable=False,
     )
+    rank_before = models.CharField("赛前段位", max_length=50, blank=True)
+    pt_before = models.IntegerField("赛前 PT", null=True, blank=True)
+    r_before = models.DecimalField(
+        "赛前 R 值", max_digits=8, decimal_places=2, null=True, blank=True
+    )
+    total_matches_before = models.PositiveIntegerField(
+        "赛前总对局数", null=True, blank=True
+    )
+    rank_after = models.CharField("赛后段位", max_length=50, blank=True)
+    pt_after = models.IntegerField("赛后 PT", null=True, blank=True)
+    r_after = models.DecimalField(
+        "赛后 R 值", max_digits=8, decimal_places=2, null=True, blank=True
+    )
+    total_matches_after = models.PositiveIntegerField(
+        "赛后总对局数", null=True, blank=True
+    )
+    calculation_details = models.JSONField("结算明细", default=dict, blank=True)
+    is_active = models.BooleanField("占用玩家", default=True, editable=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 
@@ -194,6 +257,11 @@ class MatchParticipant(models.Model):
                 condition=models.Q(rank__isnull=True)
                 | models.Q(rank__gte=1, rank__lte=4),
                 name="valid_match_rank",
+            ),
+            models.UniqueConstraint(
+                fields=("player",),
+                condition=models.Q(is_active=True),
+                name="unique_active_match_per_player",
             ),
         ]
 

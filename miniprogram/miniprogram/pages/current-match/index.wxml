@@ -1,0 +1,83 @@
+<view class="page match-page">
+  <view class="eyebrow">LIVE MATCH</view>
+  <view class="title">对局中</view>
+  <view class="subtitle">录入四人的最终点数，末尾 00 由系统固定。</view>
+
+  <view wx:if="{{loading}}" class="card loading-card">正在读取对局…</view>
+
+  <block wx:elif="{{match}}">
+    <view class="card scores-card">
+      <view wx:for="{{scoreRows}}" wx:key="player_id" class="score-row">
+        <view class="player-column">
+          <view class="seat-badge">{{item.seat_name}}</view>
+          <view class="player-id">{{item.player_id}}</view>
+        </view>
+        <view class="score-editor">
+          <button
+            class="sign-button {{item.negative ? 'negative' : ''}}"
+            data-player-id="{{item.player_id}}"
+            bindtap="handleToggleSign"
+          >{{item.negative ? "−" : "+"}}</button>
+          <view class="score-input-wrap">
+            <text wx:if="{{item.negative}}" class="minus-prefix">−</text>
+            <input
+              class="score-input"
+              type="number"
+              value="{{item.digits}}"
+              placeholder="0"
+              data-player-id="{{item.player_id}}"
+              bindinput="handleScoreInput"
+            />
+            <text class="fixed-zero">00</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="total-card card {{canSubmit ? 'valid' : ''}}">
+      <view class="total-row">
+        <text>当前总和</text>
+        <text class="total-value">{{currentTotalDisplay}}</text>
+      </view>
+      <view class="total-row valid-total">
+        <text>有效总和</text>
+        <text>100,000</text>
+      </view>
+    </view>
+
+    <button
+      class="primary-button submit-button"
+      disabled="{{!canSubmit || submitting}}"
+      bindtap="handleOpenConfirmation"
+    >提交分数</button>
+  </block>
+</view>
+
+<view wx:if="{{showConfirmation}}" class="modal-mask" catchtouchmove="preventTouchMove">
+  <view class="confirmation-modal">
+    <view class="modal-title">确认本场成绩</view>
+    <view class="preview-table">
+      <view wx:for="{{scoreRows}}" wx:key="player_id" class="preview-row">
+        <view class="preview-seat">{{item.seat_name}}</view>
+        <view class="preview-player">{{item.player_id}}</view>
+        <view class="preview-score">{{item.displayScore}}</view>
+        <view class="preview-rank">{{item.previewRank}}位</view>
+      </view>
+    </view>
+    <checkbox-group bindchange="handleConfirmationChange">
+      <label class="confirm-check">
+        <checkbox value="confirmed" checked="{{scoresConfirmed}}" color="#d92f52" />
+        <text>四名玩家已现场核对分数</text>
+      </label>
+    </checkbox-group>
+    <view class="modal-actions">
+      <button class="cancel-button" disabled="{{submitting}}" bindtap="handleCloseConfirmation">返回修改</button>
+      <button
+        class="primary-button confirm-button"
+        loading="{{submitting}}"
+        disabled="{{!scoresConfirmed || submitting}}"
+        bindtap="handleConfirmSubmit"
+      >确认提交</button>
+    </view>
+  </view>
+</view>

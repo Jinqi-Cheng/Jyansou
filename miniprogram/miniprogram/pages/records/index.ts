@@ -1,21 +1,63 @@
-import { getMe } from "../../services/player"
-import { getAccessToken } from "../../utils/request"
+import { getRecordSummary } from "../../services/records"
+import type { RecentPlacement } from "../../types/api"
+import {
+  buildRecordSummaryView,
+  drawRankChart,
+  type RecordSummaryView,
+} from "../../utils/record-view"
+import { ApiRequestError, getAccessToken } from "../../utils/request"
 
 Page({
-  async onShow() {
+  data: {
+    loading: false,
+    errorMessage: "",
+    summary: null as RecordSummaryView | null,
+    recentPlacements: [] as RecentPlacement[],
+  },
+
+  onShow() {
     if (!getAccessToken()) {
       wx.switchTab({ url: "/pages/profile/index" })
       return
     }
+    void this.loadSummary()
+  },
+
+  onPullDownRefresh() {
+    void this.loadSummary(true)
+  },
+
+  async loadSummary(fromPullDown = false) {
+    this.setData({ loading: true, errorMessage: "" })
     try {
-      const me = await getMe()
-      if (me.status !== "ACTIVE") {
+      const summary = await getRecordSummary()
+      this.setData({
+        summary: buildRecordSummaryView(summary),
+        recentPlacements: summary.recent_placements,
+      })
+      setTimeout(() => drawRankChart(summary.recent_placements), 50)
+    } catch (error) {
+      if (
+        error instanceof ApiRequestError &&
+        (error.statusCode === 401 || error.statusCode === 403)
+      ) {
         wx.switchTab({ url: "/pages/profile/index" })
+        return
       }
-    } catch {
-      if (!getAccessToken()) {
-        wx.switchTab({ url: "/pages/profile/index" })
-      }
+      this.setData({
+        errorMessage: error instanceof Error ? error.message : "战绩加载失败。",
+      })
+    } finally {
+      this.setData({ loading: false })
+      if (fromPullDown) wx.stopPullDownRefresh()
     }
+  },
+
+  handleRetry() {
+    void this.loadSummary()
+  },
+
+  handleViewHistory() {
+    wx.navigateTo({ url: "/pages/history/index" })
   },
 })

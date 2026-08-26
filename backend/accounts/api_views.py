@@ -159,4 +159,6 @@ class PlayerSearchAPIView(generics.ListAPIView):
             venue_visits__venue_id=self.request.user.current_venue_id,
             venue_visits__checked_out_at__isnull=True,
             player_id__icontains=keyword,
+        ).exclude(
+            match_participations__is_active=True,
         ).distinct().order_by("player_id")[:20]

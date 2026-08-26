@@ -21,7 +21,7 @@
   <block wx:if="{{hasToken || !registrationRequired}}">
     <view class="eyebrow">PROFILE</view>
     <view class="title">我的</view>
-    <view class="subtitle">查看玩家资料、当前雀庄和段位状态。</view>
+    <view class="subtitle">查看玩家资料和当前雀庄。</view>
   </block>
 
   <view wx:if="{{loading}}" class="state-card card">
@@ -178,28 +178,6 @@
       <view class="detail-row">
         <view class="field-label">绑定手机号</view>
         <view class="field-value">{{me.phone || "确认历史档案后绑定"}}</view>
-      </view>
-    </view>
-
-    <view class="rating-card card">
-      <view class="section-title">段位概览</view>
-      <view class="rating-grid">
-        <view class="rating-item">
-          <view class="rating-value">{{me.rating.current_rank || "未定级"}}</view>
-          <view class="field-label">当前段位</view>
-        </view>
-        <view class="rating-item">
-          <view class="rating-value">{{me.rating.current_pt === null ? "—" : me.rating.current_pt}}</view>
-          <view class="field-label">PT</view>
-        </view>
-        <view class="rating-item">
-          <view class="rating-value">{{me.rating.current_r === null ? "—" : me.rating.current_r}}</view>
-          <view class="field-label">R 值</view>
-        </view>
-        <view class="rating-item">
-          <view class="rating-value">{{me.statistics.total_matches}}</view>
-          <view class="field-label">总对局数</view>
-        </view>
       </view>
     </view>
 

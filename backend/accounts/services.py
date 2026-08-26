@@ -11,7 +11,7 @@ from accounts.models import (
     WeChatRegistrationSession,
 )
 from audit.models import AuditLog
-from ratings.models import RatingProfile, RatingTransaction
+from ratings.models import PlayerStatistics, RatingProfile, RatingTransaction
 from ratings.rules import RULESET_IDENTIFIER
 from ratings.services import initialize_player_with_defaults
 
@@ -49,6 +49,53 @@ def _validate_new_player_identity(*, player_id, phone, current_player=None):
             {"phone": "这个手机号存在历史档案，请使用“已有历史段位”入口。"}
         )
     return normalized_player_id
+
+
+def _apply_legacy_statistics_baseline(*, record, statistics):
+    statistics.historical_matches = record.historical_total_matches
+    statistics.historical_first_count = record.historical_first_count
+    statistics.historical_second_count = record.historical_second_count
+    statistics.historical_third_count = record.historical_third_count
+    statistics.historical_fourth_count = record.historical_fourth_count
+    statistics.historical_highest_score = record.historical_highest_score
+    statistics.historical_average_score = record.historical_average_score
+    statistics.save(
+        update_fields=(
+            "historical_matches",
+            "historical_first_count",
+            "historical_second_count",
+            "historical_third_count",
+            "historical_fourth_count",
+            "historical_highest_score",
+            "historical_average_score",
+            "updated_at",
+        )
+    )
+    from matches.services import rebuild_player_statistics
+
+    rebuild_player_statistics(statistics.player)
+
+
+@transaction.atomic
+def sync_claimed_legacy_player_statistics(*, legacy_record):
+    record = (
+        LegacyPlayerRecord.objects.select_for_update()
+        .select_related("claimed_player")
+        .get(pk=legacy_record.pk)
+    )
+    if (
+        record.claim_status != LegacyPlayerRecord.ClaimStatus.CLAIMED
+        or record.claimed_player_id is None
+    ):
+        raise ValidationError("只有已认领的历史档案可以同步统计数据。")
+    if not record.has_complete_historical_statistics:
+        raise ValidationError("请先完整填写历史总局数、名次次数和点数统计。")
+
+    statistics = PlayerStatistics.objects.select_for_update().get(
+        player=record.claimed_player
+    )
+    _apply_legacy_statistics_baseline(record=record, statistics=statistics)
+    return statistics
 
 
 @transaction.atomic
@@ -152,6 +199,8 @@ def confirm_legacy_player_claim(*, legacy_record, confirmed_by):
         or record.claimed_player_id is None
     ):
         raise ValidationError("只有待确认的历史档案可以执行确认绑定。")
+    if not record.has_complete_historical_statistics:
+        raise ValidationError("请先完整填写历史总局数、名次次数和点数统计。")
 
     player = Player.objects.select_for_update().get(pk=record.claimed_player_id)
     if player.status != Player.Status.PENDING_LEGACY_RATING:
@@ -170,7 +219,6 @@ def confirm_legacy_player_claim(*, legacy_record, confirmed_by):
     profile.current_rank = record.current_rank
     profile.current_pt = record.current_pt
     profile.current_r = record.current_r
-    profile.r_calculation_matches = record.r_calculation_matches
     profile.initialized_by = confirmed_by
     profile.initialized_at = confirmed_at
     profile.save(
@@ -181,12 +229,14 @@ def confirm_legacy_player_claim(*, legacy_record, confirmed_by):
             "current_rank",
             "current_pt",
             "current_r",
-            "r_calculation_matches",
             "initialized_by",
             "initialized_at",
             "updated_at",
         )
     )
+
+    statistics = PlayerStatistics.objects.select_for_update().get(player=player)
+    _apply_legacy_statistics_baseline(record=record, statistics=statistics)
 
     player.phone = record.phone
     player.status = Player.Status.ACTIVE

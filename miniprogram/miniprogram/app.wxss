@@ -1,54 +1,167 @@
 page {
+  --color-bg: #fff8ee;
+  --color-surface: #ffffff;
+  --color-ink: #241b2f;
+  --color-muted: #706779;
+  --color-border: #e8ded3;
+  --color-primary: #d92f52;
+  --color-primary-pressed: #b82343;
+  --color-primary-soft: #ffe1e7;
+  --color-blue: #2864dc;
+  --color-blue-soft: #e5edff;
+  --color-lime: #c5ec45;
+  --color-lime-soft: #f1fbcb;
+  --color-success: #087f6c;
+  --color-success-soft: #ddf5ee;
+  --color-warning: #f4a621;
+  --color-warning-soft: #fff0cd;
+  --color-danger: #c92d43;
+  --color-danger-soft: #ffe2e6;
+  --shadow-card: 0 12rpx 32rpx rgba(57, 38, 70, 0.08);
+  --shadow-float: 0 20rpx 48rpx rgba(57, 38, 70, 0.14);
+
   min-height: 100%;
-  background: #f4f1e8;
-  color: #1f2d29;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 28rpx;
+  line-height: 1.55;
 }
 
 .page {
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 48rpx 32rpx;
+  padding: 48rpx 32rpx calc(112rpx + env(safe-area-inset-bottom));
 }
 
 .eyebrow {
-  color: #9a6a2f;
-  font-size: 24rpx;
-  font-weight: 600;
-  letter-spacing: 4rpx;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38rpx;
+  box-sizing: border-box;
+  padding: 6rpx 14rpx;
+  border-radius: 12rpx;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-family: "M PLUS Rounded 1c", "Arial Rounded MT Bold", sans-serif;
+  font-size: 21rpx;
+  font-weight: 700;
+  letter-spacing: 3rpx;
+  line-height: 1.2;
 }
 
 .title {
-  margin-top: 16rpx;
-  font-size: 48rpx;
-  font-weight: 700;
+  margin-top: 18rpx;
+  color: var(--color-ink);
+  font-size: 50rpx;
+  font-weight: 800;
+  letter-spacing: -1rpx;
+  line-height: 1.2;
 }
 
 .subtitle {
-  margin-top: 16rpx;
-  color: #68736f;
-  font-size: 28rpx;
-  line-height: 1.6;
+  max-width: 650rpx;
+  margin-top: 14rpx;
+  color: var(--color-muted);
+  font-size: 27rpx;
+  line-height: 1.65;
 }
 
 .card {
   box-sizing: border-box;
   width: 100%;
-  padding: 36rpx;
-  border: 1rpx solid rgba(23, 63, 53, 0.12);
+  padding: 32rpx;
+  border: 1rpx solid var(--color-border);
   border-radius: 28rpx;
-  background: #fffdf7;
-  box-shadow: 0 16rpx 40rpx rgba(23, 63, 53, 0.08);
+  background: var(--color-surface);
+}
+
+button {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+button::after {
+  border: 0;
 }
 
 .primary-button {
-  border-radius: 999rpx;
-  background: #173f35 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96rpx;
+  padding: 20rpx 32rpx;
+  border-radius: 24rpx;
+  background: var(--color-primary) !important;
+  box-shadow: 0 7rpx 0 #a91f3d;
   color: #ffffff !important;
-  font-size: 32rpx;
+  font-size: 31rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.primary-button.button-hover,
+.primary-button:active {
+  transform: translateY(5rpx);
+  background: var(--color-primary-pressed) !important;
+  box-shadow: 0 2rpx 0 #8f1732;
+}
+
+.primary-button[disabled] {
+  transform: none;
+  background: #e5dfe7 !important;
+  box-shadow: none;
+  color: #908895 !important;
+  opacity: 1;
+}
+
+.secondary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+  box-sizing: border-box;
+  padding: 18rpx 28rpx;
+  border: 2rpx solid var(--color-ink);
+  border-radius: 20rpx;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.secondary-button:active {
+  background: #f4edf7;
+}
+
+.field-label {
+  color: var(--color-muted);
+  font-size: 23rpx;
   font-weight: 600;
 }
 
-.primary-button::after {
-  border: 0;
+.section-title {
+  color: var(--color-ink);
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+input,
+.picker-field {
+  caret-color: var(--color-blue);
+}
+
+.font-data,
+.metric-value,
+.score,
+.score-input,
+.total-value,
+.preview-score,
+.change-value {
+  font-family: "M PLUS Rounded 1c", "SF Pro Rounded", "Arial Rounded MT Bold",
+    "Noto Sans SC", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
 }

@@ -17,7 +17,10 @@ from accounts.models import (
     User,
     WeChatIdentity,
 )
-from accounts.services import confirm_legacy_player_claim
+from accounts.services import (
+    confirm_legacy_player_claim,
+    sync_claimed_legacy_player_statistics,
+)
 from audit.models import AuditLog
 from audit.services import record_admin_change
 from config.admin_sites import platform_admin_site, venue_admin_site
@@ -188,9 +191,19 @@ class PlayerAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = list(super().get_readonly_fields(request, obj))
+        if obj and obj.match_participations.filter(is_active=True).exists():
+            readonly_fields.extend(
+                (
+                    "player_id",
+                    "phone",
+                    "current_venue",
+                    "status",
+                    "initialization_source",
+                )
+            )
         if not request.user.is_superuser:
             readonly_fields.extend(("current_venue", "initialization_source"))
-        return tuple(readonly_fields)
+        return tuple(dict.fromkeys(readonly_fields))
 
     def save_model(self, request, obj, form, change):
         before = Player.objects.get(pk=obj.pk) if change else None
@@ -226,6 +239,7 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
         "current_rank",
         "current_pt",
         "current_r",
+        "historical_statistics_status",
         "claim_status",
         "claimed_player",
     )
@@ -246,6 +260,10 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
     @admin.display(description="历史登记手机号")
     def masked_phone(self, obj):
         return f"{obj.phone[:3]}****{obj.phone[-4:]}"
+
+    @admin.display(description="历史统计")
+    def historical_statistics_status(self, obj):
+        return "已完整" if obj.has_complete_historical_statistics else "待补录"
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
@@ -269,16 +287,41 @@ class LegacyPlayerRecordAdmin(VenueStaffAdminMixin, admin.ModelAdmin):
             readonly_fields.append("source_venue")
         if obj and obj.claim_status != LegacyPlayerRecord.ClaimStatus.UNCLAIMED:
             readonly_fields.extend(("player_id", "phone", "source_venue"))
-        if obj and obj.claim_status == LegacyPlayerRecord.ClaimStatus.CLAIMED:
+        if obj and obj.claim_status != LegacyPlayerRecord.ClaimStatus.UNCLAIMED:
             readonly_fields.extend(
-                ("current_rank", "current_pt", "current_r", "r_calculation_matches")
+                ("current_rank", "current_pt", "current_r")
             )
         return tuple(dict.fromkeys(readonly_fields))
 
     def save_model(self, request, obj, form, change):
+        before = LegacyPlayerRecord.objects.get(pk=obj.pk) if change else None
         if not request.user.is_superuser:
             obj.source_venue = request.user.venue
         super().save_model(request, obj, form, change)
+        historical_fields = {
+            "historical_total_matches",
+            "historical_first_count",
+            "historical_second_count",
+            "historical_third_count",
+            "historical_fourth_count",
+            "historical_highest_score",
+            "historical_average_score",
+        }
+        changed_fields = list(getattr(form, "changed_data", ()))
+        if (
+            obj.claim_status == LegacyPlayerRecord.ClaimStatus.CLAIMED
+            and historical_fields.intersection(changed_fields)
+        ):
+            sync_claimed_legacy_player_statistics(legacy_record=obj)
+        if change and changed_fields:
+            record_admin_change(
+                actor=request.user,
+                obj=obj,
+                before=before,
+                changed_fields=changed_fields,
+                venue=obj.source_venue,
+                player=obj.claimed_player,
+            )
 
     @admin.action(description="确认绑定所选历史档案")
     def confirm_selected_claims(self, request, queryset):

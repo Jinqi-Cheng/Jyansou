@@ -2,7 +2,6 @@ from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from accounts.models import (
@@ -15,7 +14,10 @@ from accounts.models import (
     WeChatRegistrationSession,
 )
 from accounts.admin import PlayerVenueMembershipInline
-from accounts.services import confirm_legacy_player_claim
+from accounts.services import (
+    confirm_legacy_player_claim,
+    sync_claimed_legacy_player_statistics,
+)
 from audit.models import AuditLog
 from config.admin_sites import platform_admin_site, venue_admin_site
 from matches.models import Match, MatchParticipant
@@ -125,6 +127,33 @@ class LegacyPlayerRecordModelTests(TestCase):
         valid_record.full_clean()
         with self.assertRaisesMessage(ValidationError, "天凤位不再计算 PT"):
             invalid_record.full_clean()
+
+    def test_historical_rank_counts_must_equal_total_matches(self):
+        record = self.build_record(
+            historical_total_matches=10,
+            historical_first_count=3,
+            historical_second_count=3,
+            historical_third_count=2,
+            historical_fourth_count=1,
+            historical_highest_score=52000,
+            historical_average_score=Decimal("25000.00"),
+        )
+
+        with self.assertRaisesMessage(ValidationError, "必须等于历史总对局数"):
+            record.full_clean()
+
+    def test_zero_historical_matches_requires_blank_score_statistics(self):
+        record = self.build_record(
+            historical_total_matches=0,
+            historical_first_count=0,
+            historical_second_count=0,
+            historical_third_count=0,
+            historical_fourth_count=0,
+            historical_highest_score=0,
+        )
+
+        with self.assertRaisesMessage(ValidationError, "历史最高点数应留空"):
+            record.full_clean()
 
 
 class PlayerApiTests(TestCase):
@@ -290,7 +319,7 @@ class WeChatRegistrationApiTests(TestCase):
         self.assertEqual(player.rating_profile.rating_system, "GUMIAO_RIICHI")
         self.assertEqual(player.rating_profile.current_pt, 0)
         self.assertEqual(player.rating_profile.current_r, Decimal("1500.00"))
-        self.assertEqual(player.rating_profile.r_calculation_matches, 0)
+        self.assertEqual(player.statistics.total_matches, 0)
         self.assertTrue(
             WeChatIdentity.objects.filter(
                 player=player,
@@ -324,7 +353,6 @@ class WeChatRegistrationApiTests(TestCase):
             current_rank="五段",
             current_pt=1000,
             current_r=Decimal("1850.00"),
-            r_calculation_matches=400,
         )
         response = self.register(
             self.issue_registration(openid="legacy-openid"),
@@ -490,7 +518,13 @@ class LegacyRatingAdminTests(TestCase):
             current_rank="六段",
             current_pt=1200,
             current_r=Decimal("1900.00"),
-            r_calculation_matches=500,
+            historical_total_matches=520,
+            historical_first_count=140,
+            historical_second_count=130,
+            historical_third_count=130,
+            historical_fourth_count=120,
+            historical_highest_score=68600,
+            historical_average_score=Decimal("25123.45"),
             claim_status=LegacyPlayerRecord.ClaimStatus.PENDING,
             claimed_player=player,
         )
@@ -505,7 +539,15 @@ class LegacyRatingAdminTests(TestCase):
         self.assertEqual(player.rating_profile.current_rank, "六段")
         self.assertEqual(player.rating_profile.current_pt, 1200)
         self.assertEqual(player.rating_profile.current_r, Decimal("1900.00"))
-        self.assertEqual(player.rating_profile.r_calculation_matches, 500)
+        statistics = player.statistics
+        self.assertEqual(statistics.historical_matches, 520)
+        self.assertEqual(statistics.total_matches, 520)
+        self.assertEqual(statistics.first_count, 140)
+        self.assertEqual(statistics.second_count, 130)
+        self.assertEqual(statistics.third_count, 130)
+        self.assertEqual(statistics.fourth_count, 120)
+        self.assertEqual(statistics.highest_score, 68600)
+        self.assertEqual(statistics.average_score, Decimal("25123.45"))
         self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.CLAIMED)
         self.assertEqual(record.confirmed_by, staff)
         self.assertTrue(
@@ -515,7 +557,66 @@ class LegacyRatingAdminTests(TestCase):
             ).exists()
         )
 
-    def test_staff_initialization_activates_waiting_player(self):
+    def test_claimed_record_statistics_can_be_supplemented_and_combined(self):
+        venue = Venue.objects.create(name="补录统计测试店", code="legacy-stats")
+        staff = User.objects.create_user(
+            username="legacy-stats-staff",
+            password="test-password",
+            venue=venue,
+            is_staff=True,
+        )
+        player = Player.objects.create(
+            player_id="已认领老玩家",
+            phone="13900000022",
+            current_venue=venue,
+            status=Player.Status.ACTIVE,
+        )
+        record = LegacyPlayerRecord.objects.create(
+            player_id=player.player_id,
+            phone=player.phone,
+            source_venue=venue,
+            current_rank="五段",
+            current_pt=1000,
+            current_r=Decimal("1850.00"),
+            historical_total_matches=10,
+            historical_first_count=3,
+            historical_second_count=3,
+            historical_third_count=2,
+            historical_fourth_count=2,
+            historical_highest_score=50000,
+            historical_average_score=Decimal("24000.00"),
+            claim_status=LegacyPlayerRecord.ClaimStatus.CLAIMED,
+            claimed_player=player,
+            confirmed_by=staff,
+        )
+        match = Match.objects.create(
+            venue=venue,
+            created_by=player,
+            status=Match.Status.COMPLETED,
+            is_valid=True,
+        )
+        MatchParticipant.objects.create(
+            match=match,
+            player=player,
+            seat=MatchParticipant.Seat.EAST,
+            final_score=35000,
+            rank=1,
+            is_active=False,
+        )
+
+        sync_claimed_legacy_player_statistics(legacy_record=record)
+
+        player.statistics.refresh_from_db()
+        statistics = player.statistics
+        self.assertEqual(statistics.total_matches, 11)
+        self.assertEqual(statistics.first_count, 4)
+        self.assertEqual(statistics.second_count, 3)
+        self.assertEqual(statistics.third_count, 2)
+        self.assertEqual(statistics.fourth_count, 2)
+        self.assertEqual(statistics.highest_score, 50000)
+        self.assertEqual(statistics.average_score, Decimal("25000.00"))
+
+    def test_rating_profile_admin_is_read_only(self):
         venue = Venue.objects.create(name="老玩家测试店", code="legacy-admin")
         staff = User.objects.create_user(
             username="legacy-staff",
@@ -523,49 +624,69 @@ class LegacyRatingAdminTests(TestCase):
             venue=venue,
             is_staff=True,
         )
-        player = Player.objects.create(
-            player_id="等待录入玩家",
-            current_venue=venue,
-            status=Player.Status.PENDING_LEGACY_RATING,
-        )
-        profile = player.rating_profile
-        profile.initial_rank = "五段"
-        profile.initial_pt = 1000
-        profile.initial_r = Decimal("1850.00")
-        profile.current_rank = "五段"
-        profile.current_pt = 1000
-        profile.current_r = Decimal("1850.00")
-        profile.r_calculation_matches = 400
-        request = RequestFactory().post("/venue/ratings/ratingprofile/")
+        request = RequestFactory().get("/venue/ratings/ratingprofile/")
         request.user = staff
-        form = SimpleNamespace(
-            changed_data=[
+        model_admin = venue_admin_site._registry[RatingProfile]
+
+        self.assertFalse(model_admin.has_change_permission(request))
+        self.assertTrue(
+            {
                 "initial_rank",
                 "initial_pt",
                 "initial_r",
                 "current_rank",
                 "current_pt",
                 "current_r",
-                "r_calculation_matches",
-            ]
+            }.issubset(set(model_admin.readonly_fields))
         )
 
-        venue_admin_site._registry[RatingProfile].save_model(
-            request,
-            profile,
-            form,
-            change=True,
+        superuser = User.objects.create_superuser(
+            username="rating-platform-admin",
+            password="test-password",
+        )
+        platform_request = RequestFactory().get("/admin/ratings/ratingprofile/")
+        platform_request.user = superuser
+        platform_model_admin = platform_admin_site._registry[RatingProfile]
+        self.assertFalse(
+            platform_model_admin.has_change_permission(platform_request)
         )
 
-        player.refresh_from_db()
-        profile.refresh_from_db()
-        self.assertEqual(player.status, Player.Status.ACTIVE)
-        self.assertEqual(
-            player.initialization_source,
-            Player.InitializationSource.STAFF_LEGACY_ENTRY,
+    def test_legacy_rating_fields_lock_when_claim_starts(self):
+        venue = Venue.objects.create(name="认领锁定测试店", code="legacy-lock")
+        staff = User.objects.create_user(
+            username="legacy-lock-staff",
+            password="test-password",
+            venue=venue,
+            is_staff=True,
         )
-        self.assertEqual(profile.initialized_by, staff)
-        self.assertIsNotNone(profile.initialized_at)
+        player = Player.objects.create(
+            player_id="认领中玩家",
+            current_venue=venue,
+            status=Player.Status.PENDING_LEGACY_RATING,
+        )
+        record = LegacyPlayerRecord.objects.create(
+            player_id="认领中玩家",
+            phone="13900000031",
+            source_venue=venue,
+            current_rank="五段",
+            current_pt=1000,
+            current_r=Decimal("1850.00"),
+        )
+        request = RequestFactory().get("/venue/accounts/legacyplayerrecord/")
+        request.user = staff
+        model_admin = venue_admin_site._registry[LegacyPlayerRecord]
+
+        editable_fields = set(model_admin.get_readonly_fields(request, record))
+        self.assertNotIn("current_rank", editable_fields)
+        self.assertNotIn("current_pt", editable_fields)
+        self.assertNotIn("current_r", editable_fields)
+
+        record.claim_status = LegacyPlayerRecord.ClaimStatus.PENDING
+        record.claimed_player = player
+        locked_fields = set(model_admin.get_readonly_fields(request, record))
+        self.assertTrue(
+            {"current_rank", "current_pt", "current_r"}.issubset(locked_fields)
+        )
 
 
 class PlayerAdminScopeTests(TestCase):
@@ -620,7 +741,7 @@ class PlayerAdminScopeTests(TestCase):
         self.assertFalse(player_admin.has_add_permission(request))
         self.assertTrue(match_admin.has_module_permission(request))
         self.assertFalse(match_admin.has_add_permission(request))
-        self.assertTrue(rating_admin.has_change_permission(request))
+        self.assertFalse(rating_admin.has_change_permission(request))
         self.assertTrue(audit_admin.has_view_permission(request))
         self.assertFalse(audit_admin.has_change_permission(request))
 
