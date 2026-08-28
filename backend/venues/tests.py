@@ -2,7 +2,9 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -71,6 +73,23 @@ class VenueAttendanceTests(TestCase):
             VenueVisitSerializer(visit).data["duration_display"],
             "02小时05分钟",
         )
+
+    def test_check_in_locks_player_without_joining_nullable_current_venue(self):
+        check_in_code = create_attendance_qr_code(
+            venue=self.venue,
+            action=CHECK_IN,
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            check_in_player(player=self.player, qr_code=check_in_code)
+
+        player_selects = [
+            query["sql"]
+            for query in queries.captured_queries
+            if 'FROM "accounts_player"' in query["sql"]
+        ]
+        self.assertTrue(player_selects)
+        self.assertNotIn('JOIN "venues_venue"', player_selects[0])
 
     def test_regenerated_qr_code_invalidates_old_version(self):
         old_code = create_attendance_qr_code(venue=self.venue, action=CHECK_IN)

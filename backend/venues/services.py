@@ -63,11 +63,11 @@ def get_latest_visit(player):
 
 @transaction.atomic
 def check_in_player(*, player, qr_code):
-    locked_player = (
-        Player.objects.select_for_update()
-        .select_related("current_venue")
-        .get(pk=player.pk)
-    )
+    # Lock only the player row. ``current_venue`` is nullable, so joining it in
+    # this SELECT would produce a LEFT OUTER JOIN; PostgreSQL rejects FOR UPDATE
+    # on the nullable side of that join. Accessing current_venue below performs
+    # a separate query while the player row remains locked by this transaction.
+    locked_player = Player.objects.select_for_update().get(pk=player.pk)
     _ensure_player_can_check_in(locked_player)
     payload, venue = _decode_and_get_venue(qr_code)
     if payload["action"] != CHECK_IN:
