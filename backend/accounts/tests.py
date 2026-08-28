@@ -1,5 +1,7 @@
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import RequestFactory, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from decimal import Decimal
 from unittest.mock import patch
@@ -523,6 +525,48 @@ class WeChatRegistrationApiTests(TestCase):
 
 
 class LegacyRatingAdminTests(TestCase):
+    def test_staff_confirmation_locks_record_without_joining_nullable_player(self):
+        venue = Venue.objects.create(name="认领行锁测试店", code="claim-lock")
+        staff = User.objects.create_user(
+            username="claim-lock-staff",
+            password="test-password",
+            venue=venue,
+            is_staff=True,
+        )
+        player = Player.objects.create(
+            player_id="行锁老玩家",
+            current_venue=venue,
+            status=Player.Status.PENDING_LEGACY_RATING,
+        )
+        record = LegacyPlayerRecord.objects.create(
+            player_id=player.player_id,
+            phone="13900000020",
+            source_venue=venue,
+            current_rank="二段",
+            current_pt=180,
+            current_r=Decimal("1594.29"),
+            historical_total_matches=120,
+            historical_first_count=38,
+            historical_second_count=30,
+            historical_third_count=28,
+            historical_fourth_count=24,
+            historical_highest_score=85800,
+            historical_average_score=Decimal("27787.00"),
+            claim_status=LegacyPlayerRecord.ClaimStatus.PENDING,
+            claimed_player=player,
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            confirm_legacy_player_claim(legacy_record=record, confirmed_by=staff)
+
+        record_selects = [
+            query["sql"]
+            for query in queries.captured_queries
+            if 'FROM "accounts_legacyplayerrecord"' in query["sql"]
+        ]
+        self.assertTrue(record_selects)
+        self.assertNotIn('JOIN "accounts_player"', record_selects[0])
+
     def test_staff_confirmation_copies_preloaded_values_and_activates_player(self):
         venue = Venue.objects.create(name="认领确认测试店", code="claim-confirm")
         staff = User.objects.create_user(

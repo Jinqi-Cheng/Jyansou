@@ -169,7 +169,6 @@ def complete_wechat_registration(
 def confirm_legacy_player_claim(*, legacy_record, confirmed_by):
     record = (
         LegacyPlayerRecord.objects.select_for_update()
-        .select_related("claimed_player")
         .get(pk=legacy_record.pk)
     )
     if (
