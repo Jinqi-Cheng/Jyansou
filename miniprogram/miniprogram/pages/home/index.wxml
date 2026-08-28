@@ -2,7 +2,7 @@
   <view>
     <view class="eyebrow">谷喵雀庄助手</view>
     <view class="title">今天，也来一局吧</view>
-    <view class="subtitle">四人立直麻将 · 记录每一场认真对局</view>
+    <view class="subtitle">四人立直麻将</view>
     <view class="hero-tiles" aria-hidden="true">
       <view class="hero-tile tile-east">东</view>
       <view class="hero-tile tile-south">南</view>
@@ -11,7 +11,31 @@
     </view>
   </view>
 
-  <view class="action-card card">
+  <view wx:if="{{isGuest}}" class="guest-card card">
+    <view class="guest-heading">登录后，每一场对局都会归入你的玩家档案</view>
+
+    <view class="journey-list">
+      <view class="journey-item">
+        <view class="journey-mark">入</view>
+        <view><view class="journey-title">扫码入场</view><view class="journey-copy">到店扫描雀庄二维码，确认当前所在雀庄。</view></view>
+      </view>
+      <view class="journey-line"></view>
+      <view class="journey-item">
+        <view class="journey-mark journey-blue">局</view>
+        <view><view class="journey-title">四人开桌</view><view class="journey-copy">选择同桌玩家，自动摸风或手动安排座位。</view></view>
+      </view>
+      <view class="journey-line"></view>
+      <view class="journey-item">
+        <view class="journey-mark journey-pink">绩</view>
+        <view><view class="journey-title">录分并更新战绩</view><view class="journey-copy">系统计算顺位、PT、R 值和段位，保存历史对局。</view></view>
+      </view>
+    </view>
+
+    <button class="primary-button action-button" bindtap="handleAttendanceAction">扫码入场</button>
+    <view class="guest-footnote">未登录不会创建或保存任何对局数据</view>
+  </view>
+
+  <view wx:else class="action-card card">
     <view class="venue-name">{{currentVenueName || "尚未选择雀庄"}}</view>
     <view class="attendance-row">
       <view class="action-label">当前状态</view>

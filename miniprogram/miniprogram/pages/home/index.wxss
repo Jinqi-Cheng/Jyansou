@@ -54,6 +54,87 @@
   box-shadow: var(--shadow-card);
 }
 
+.guest-card {
+  margin-top: 56rpx;
+  padding: 36rpx 32rpx 32rpx;
+  border-color: #ded2c6;
+  box-shadow: var(--shadow-card);
+}
+
+.guest-heading {
+  color: var(--color-ink);
+  font-size: 34rpx;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.guest-copy {
+  margin-top: 8rpx;
+  color: var(--color-muted);
+  font-size: 25rpx;
+}
+
+.journey-list {
+  margin: 34rpx 0 36rpx;
+}
+
+.journey-item {
+  display: grid;
+  grid-template-columns: 64rpx 1fr;
+  gap: 20rpx;
+  align-items: start;
+}
+
+.journey-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 16rpx;
+  background: var(--color-lime);
+  color: var(--color-ink);
+  font-size: 25rpx;
+  font-weight: 800;
+}
+
+.journey-blue {
+  background: var(--color-blue-soft);
+  color: var(--color-blue);
+}
+
+.journey-pink {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.journey-title {
+  color: var(--color-ink);
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.journey-copy {
+  margin-top: 3rpx;
+  color: var(--color-muted);
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.journey-line {
+  width: 2rpx;
+  height: 24rpx;
+  margin: 7rpx 0 7rpx 29rpx;
+  background: var(--color-border);
+}
+
+.guest-footnote {
+  margin-top: 22rpx;
+  color: var(--color-muted);
+  font-size: 22rpx;
+  text-align: center;
+}
+
 .action-card::before {
   position: absolute;
   top: 26rpx;

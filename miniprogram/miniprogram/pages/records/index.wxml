@@ -3,7 +3,19 @@
   <view class="title">我的战绩</view>
   <view class="subtitle">总数据包含迁移历史基线与谷喵系统内的有效对局。</view>
 
-  <view wx:if="{{loading && !summary}}" class="state-card card">正在加载战绩…</view>
+  <view wx:if="{{isGuest}}" class="guest-record-card card">
+    <view class="guest-record-mark">绩</view>
+    <view class="guest-record-title">暂无个人战绩</view>
+    <view class="guest-record-copy">登录后可查看段位、PT、R 值、顺位率和每一场历史对局。</view>
+    <view class="guest-metrics" aria-hidden="true">
+      <view><text class="guest-metric-value">—</text><text class="field-label">当前段位</text></view>
+      <view><text class="guest-metric-value">—</text><text class="field-label">R 值</text></view>
+      <view><text class="guest-metric-value">—</text><text class="field-label">平均顺位</text></view>
+    </view>
+    <button class="primary-button guest-login-button" bindtap="handleGuestLogin">登录后查看我的战绩</button>
+  </view>
+
+  <view wx:elif="{{loading && !summary}}" class="state-card card">正在加载战绩…</view>
   <view wx:elif="{{errorMessage}}" class="state-card card error-card">
     <view>{{errorMessage}}</view>
     <button class="secondary-button" bindtap="handleRetry">重新加载</button>

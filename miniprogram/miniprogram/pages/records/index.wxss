@@ -1,8 +1,70 @@
 .state-card,
+.guest-record-card,
 .hero-card,
 .metrics-card,
 .trend-card {
   margin-top: 28rpx;
+}
+
+.guest-record-card {
+  padding: 40rpx 32rpx 34rpx;
+  text-align: center;
+}
+
+.guest-record-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  margin: 0 auto;
+  border-radius: 22rpx;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.guest-record-title {
+  margin-top: 22rpx;
+  color: var(--color-ink);
+  font-size: 34rpx;
+  font-weight: 800;
+}
+
+.guest-record-copy {
+  max-width: 540rpx;
+  margin: 10rpx auto 0;
+  color: var(--color-muted);
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+
+.guest-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12rpx;
+  margin-top: 30rpx;
+}
+
+.guest-metrics > view {
+  display: flex;
+  flex-direction: column;
+  gap: 5rpx;
+  padding: 20rpx 8rpx;
+  border-radius: 18rpx;
+  background: #fffaf5;
+}
+
+.guest-metric-value {
+  color: var(--color-ink);
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.guest-login-button {
+  width: 100%;
+  margin-top: 30rpx;
 }
 
 .state-card {

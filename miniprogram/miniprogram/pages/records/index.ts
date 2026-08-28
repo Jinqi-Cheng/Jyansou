@@ -5,10 +5,12 @@ import {
   drawRankChart,
   type RecordSummaryView,
 } from "../../utils/record-view"
+import { showLoginPrompt } from "../../utils/login-prompt"
 import { ApiRequestError, getAccessToken } from "../../utils/request"
 
 Page({
   data: {
+    isGuest: true,
     loading: false,
     errorMessage: "",
     summary: null as RecordSummaryView | null,
@@ -17,13 +19,26 @@ Page({
 
   onShow() {
     if (!getAccessToken()) {
-      wx.switchTab({ url: "/pages/profile/index" })
+      this.setData({
+        isGuest: true,
+        loading: false,
+        errorMessage: "",
+        summary: null,
+        recentPlacements: [],
+      })
+      showLoginPrompt()
       return
     }
+    this.setData({ isGuest: false })
     void this.loadSummary()
   },
 
   onPullDownRefresh() {
+    if (this.data.isGuest) {
+      wx.stopPullDownRefresh()
+      showLoginPrompt()
+      return
+    }
     void this.loadSummary(true)
   },
 
@@ -54,10 +69,22 @@ Page({
   },
 
   handleRetry() {
+    if (this.data.isGuest) {
+      showLoginPrompt()
+      return
+    }
     void this.loadSummary()
   },
 
   handleViewHistory() {
+    if (this.data.isGuest) {
+      showLoginPrompt()
+      return
+    }
     wx.navigateTo({ url: "/pages/history/index" })
+  },
+
+  handleGuestLogin() {
+    showLoginPrompt()
   },
 })

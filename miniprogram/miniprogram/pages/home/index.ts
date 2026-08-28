@@ -6,6 +6,7 @@ import type {
   AttendanceStatus,
   MatchResponse,
 } from "../../types/api"
+import { showLoginPrompt } from "../../utils/login-prompt"
 import { ApiRequestError, getAccessToken } from "../../utils/request"
 
 
@@ -34,6 +35,7 @@ function errorMessage(error: unknown): string {
 
 Page({
   data: {
+    isGuest: true,
     hasActiveMatch: false,
     attendanceStatus: "CHECKED_OUT" as AttendanceStatus,
     isCheckedIn: false,
@@ -45,9 +47,19 @@ Page({
 
   async onShow() {
     if (!getAccessToken()) {
-      wx.switchTab({ url: "/pages/profile/index" })
+      this.setData({
+        isGuest: true,
+        hasActiveMatch: false,
+        attendanceStatus: "CHECKED_OUT",
+        isCheckedIn: false,
+        attendanceLoading: false,
+        actionLoading: false,
+        currentVenueName: "",
+        currentMatch: null,
+      })
       return
     }
+    this.setData({ isGuest: false, attendanceLoading: true })
     try {
       const [me, currentMatch] = await Promise.all([getMe(), getCurrentMatch()])
       if (me.status !== "ACTIVE") {
@@ -92,6 +104,10 @@ Page({
   },
 
   async handleAttendanceAction() {
+    if (this.data.isGuest) {
+      showLoginPrompt()
+      return
+    }
     if (this.data.actionLoading || this.data.attendanceLoading) return
     const checkingOut = this.data.isCheckedIn
     let qrCode = ""
@@ -142,6 +158,10 @@ Page({
   },
 
   handlePrimaryAction() {
+    if (this.data.isGuest) {
+      showLoginPrompt()
+      return
+    }
     if (this.data.currentMatch) {
       wx.navigateTo({
         url: `/pages/current-match/index?matchId=${this.data.currentMatch.id}`,
