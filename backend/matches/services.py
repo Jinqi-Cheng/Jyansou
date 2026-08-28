@@ -51,11 +51,11 @@ def _ensure_player_can_play(player):
 
 @transaction.atomic
 def create_match(*, creator, player_ids, automatic_seating, seats=None):
-    locked_creator = (
-        Player.objects.select_for_update()
-        .select_related("current_venue")
-        .get(pk=creator.pk)
-    )
+    locked_creator = Player.objects.select_for_update().get(pk=creator.pk)
+    if locked_creator.current_venue_id:
+        locked_creator.current_venue = Venue.objects.select_for_update().get(
+            pk=locked_creator.current_venue_id
+        )
     _ensure_player_can_play(locked_creator)
 
     if len(player_ids) != 4 or len(set(player_ids)) != 4:
@@ -70,7 +70,7 @@ def create_match(*, creator, player_ids, automatic_seating, seats=None):
         raise ValidationError("开桌人正在其他对局中，不能替其他玩家开桌。")
     players = list(
         Player.objects.select_for_update()
-        .select_related("current_venue")
+        .prefetch_related("current_venue")
         .filter(player_id__in=player_ids)
     )
     if len(players) != 4:
@@ -569,7 +569,8 @@ def _apply_manual_correction(transaction_record, profile_by_database_id):
 def _recalculate_all_ratings_and_statistics():
     profiles = list(
         RatingProfile.objects.select_for_update()
-        .select_related("player", "player__statistics")
+        .select_related("player")
+        .prefetch_related("player__statistics")
         .order_by("player_id")
     )
     profile_by_database_id = {profile.player_id: profile for profile in profiles}

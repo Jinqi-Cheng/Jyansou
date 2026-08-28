@@ -1,4 +1,6 @@
+from django.db import connection
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -104,6 +106,25 @@ class PlayerApiTests(APITestCase):
         }
         self.assertEqual(seats, set(MatchParticipant.Seat.values))
         self.assertEqual(Match.objects.count(), 1)
+
+    def test_create_match_locks_players_without_nullable_venue_join(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.create_match()
+
+        player_selects = [
+            query["sql"]
+            for query in queries.captured_queries
+            if 'FROM "accounts_player"' in query["sql"]
+        ]
+        self.assertGreaterEqual(len(player_selects), 2)
+        for sql in player_selects:
+            self.assertNotIn('JOIN "venues_venue"', sql)
+        self.assertTrue(
+            any(
+                'FROM "venues_venue"' in query["sql"]
+                for query in queries.captured_queries
+            )
+        )
 
     def test_current_match_returns_active_match(self):
         created = self.create_match()
@@ -474,13 +495,23 @@ class PlayerApiTests(APITestCase):
         )
         self.client.credentials()
         self.client.force_login(administrator)
-        response = self.client.post(
-            reverse(
-                "platform_admin:matches_match_invalidate",
-                args=(first.data["id"],),
-            ),
-            {"reason": "确认该局为测试误录，需要整体无效化。"},
-        )
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(
+                reverse(
+                    "platform_admin:matches_match_invalidate",
+                    args=(first.data["id"],),
+                ),
+                {"reason": "确认该局为测试误录，需要整体无效化。"},
+            )
+
+        profile_selects = [
+            query["sql"]
+            for query in queries.captured_queries
+            if 'FROM "ratings_ratingprofile"' in query["sql"]
+        ]
+        self.assertTrue(profile_selects)
+        for sql in profile_selects:
+            self.assertNotIn('JOIN "ratings_playerstatistics"', sql)
 
         self.assertEqual(response.status_code, status.HTTP_302_FOUND)
         first_match = Match.objects.get(pk=first.data["id"])
