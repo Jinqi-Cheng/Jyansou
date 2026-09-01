@@ -11,7 +11,7 @@
       <text class="navigation-back-icon">←</text>
     </view>
     <view class="custom-navigation-title">
-      {{!hasToken && registrationRequired ? (legacyMode ? "认领历史玩家档案" : "设置玩家资料") : "我的"}}
+      {{!hasToken && registrationRequired ? (!registrationChoiceMade ? "选择玩家类型" : (legacyMode ? "认领历史玩家档案" : "新玩家注册")) : "我的"}}
     </view>
   </view>
 </view>
@@ -28,77 +28,114 @@
     <view class="state-title">正在读取玩家资料…</view>
   </view>
 
-  <view wx:elif="{{!hasToken && registrationRequired}}" class="state-card registration-card card">
-    <view class="success-mark">✓</view>
-    <view class="state-title">{{legacyMode ? "认领历史玩家档案" : "设置玩家资料"}}</view>
-    <view class="state-copy">
-      {{legacyMode ? "请输入以前在雀庄登记的手机号，系统会匹配原有段位资料。" : "微信身份验证成功。玩家 ID 设置后只能由工作人员修改。"}}
-    </view>
+  <view wx:elif="{{!hasToken && registrationRequired}}" class="state-card {{registrationChoiceMade ? 'registration-card' : 'identity-choice-card'}} card">
+    <block wx:if="{{!registrationChoiceMade}}">
+      <view class="state-title">先确认你的玩家类型</view>
+      <view class="state-copy">是否有需要继承的历史段位和战绩？选择后再填写对应资料。</view>
+      <view wx:if="{{errorMessage}}" class="inline-error choice-error">{{errorMessage}}</view>
 
-    <view class="registration-form">
-      <view wx:if="{{errorMessage}}" class="inline-error">{{errorMessage}}</view>
-      <view wx:if="{{!legacyMode}}" class="form-field">
-        <view class="field-label">玩家 ID</view>
-        <input
-          class="text-input"
-          maxlength="16"
-          placeholder="2～16 位中英文、数字或下划线"
-          value="{{playerId}}"
-          bindinput="handlePlayerIdInput"
-        />
-      </view>
-
-      <view class="form-field">
-        <view class="field-label">{{legacyMode ? "原登记手机号" : "手机号"}}</view>
-        <input
-          class="text-input"
-          type="number"
-          maxlength="11"
-          placeholder="请输入 11 位手机号"
-          value="{{phone}}"
-          bindinput="handlePhoneInput"
-        />
-      </view>
-
-      <view class="form-field">
-        <view class="field-label">当前雀庄</view>
-        <picker
-          mode="selector"
-          range="{{venues}}"
-          range-key="name"
-          value="{{selectedVenueIndex}}"
-          bindchange="handleVenueChange"
+      <view class="player-type-grid">
+        <button
+          class="player-type-button new-player-choice"
+          hover-class="player-type-button-hover"
+          aria-label="选择新玩家注册"
+          bindtap="handleChooseNewPlayer"
         >
-          <view class="picker-field {{!venueSelected ? 'placeholder' : ''}}">
-            {{!venueSelected ? "请选择雀庄" : venues[selectedVenueIndex].name}}
+          <view class="player-type-icon">＋</view>
+          <view class="player-type-content">
+            <view class="player-type-title">我是新玩家，我没有段位信息</view>
+            <view class="player-type-copy">注册为新玩家</view>
           </view>
-        </picker>
+          <view class="player-type-chevron">›</view>
+        </button>
+        <button
+          class="player-type-button legacy-player-choice"
+          hover-class="player-type-button-hover"
+          aria-label="选择老玩家认领"
+          bindtap="handleChooseLegacyPlayer"
+        >
+          <view class="player-type-icon">↺</view>
+          <view class="player-type-content">
+            <view class="player-type-title">我是老玩家，我已有段位信息</view>
+            <view class="player-type-copy">认领原有段位数据</view>
+          </view>
+          <view class="player-type-chevron">›</view>
+        </button>
+      </view>
+      <view class="choice-footnote">不确定时请先询问雀庄工作人员，避免选错初始档案。</view>
+    </block>
+
+    <block wx:else>
+      <view class="success-mark">{{legacyMode ? "↺" : "＋"}}</view>
+      <view class="state-title">{{legacyMode ? "认领历史玩家档案" : "注册新玩家"}}</view>
+      <view class="state-copy">
+        {{legacyMode ? "请输入以前在雀庄登记的手机号，系统会匹配原有段位资料。" : "设置玩家 ID 和手机号后，将从新人、0 PT、R 1500 开始。"}}
       </view>
 
-      <view class="privacy-copy">
-        {{legacyMode ? "手机号只用于匹配历史档案。工作人员确认前，不会正式绑定。" : "手机号仅用于后台识别和查找，不发送短信；提交前请确认准确无误。"}}
-      </view>
+      <view class="registration-form">
+        <view wx:if="{{errorMessage}}" class="inline-error">{{errorMessage}}</view>
+        <view wx:if="{{!legacyMode}}" class="form-field">
+          <view class="field-label">玩家 ID</view>
+          <input
+            class="text-input"
+            maxlength="16"
+            placeholder="2～16 位中英文、数字或下划线"
+            value="{{playerId}}"
+            bindinput="handlePlayerIdInput"
+          />
+        </view>
 
-      <button
-        wx:if="{{!legacyMode}}"
-        class="primary-button registration-button"
-        loading="{{registering}}"
-        disabled="{{registering}}"
-        bindtap="handleNewPlayerRegistration"
-      >
-        我是新玩家
-      </button>
-      <button
-        wx:else
-        class="primary-button registration-button"
-        loading="{{registering}}"
-        disabled="{{registering}}"
-        bindtap="handleSubmitLegacyClaim"
-      >
-        提交
-      </button>
-      <view wx:if="{{!legacyMode}}" class="legacy-link" bindtap="handleLegacyPlayerRegistration">已有历史段位？点这里</view>
-    </view>
+        <view class="form-field">
+          <view class="field-label">{{legacyMode ? "原登记手机号" : "手机号"}}</view>
+          <input
+            class="text-input"
+            type="number"
+            maxlength="11"
+            placeholder="请输入 11 位手机号"
+            value="{{phone}}"
+            bindinput="handlePhoneInput"
+          />
+        </view>
+
+        <view class="form-field">
+          <view class="field-label">当前雀庄</view>
+          <picker
+            mode="selector"
+            range="{{venues}}"
+            range-key="name"
+            value="{{selectedVenueIndex}}"
+            bindchange="handleVenueChange"
+          >
+            <view class="picker-field {{!venueSelected ? 'placeholder' : ''}}">
+              {{!venueSelected ? "请选择雀庄" : venues[selectedVenueIndex].name}}
+            </view>
+          </picker>
+        </view>
+
+        <view class="privacy-copy">
+          {{legacyMode ? "手机号只用于匹配历史档案。工作人员确认前，不会正式绑定。" : "手机号仅用于后台识别和查找，不发送短信；提交前请确认准确无误。"}}
+        </view>
+
+        <button
+          wx:if="{{!legacyMode}}"
+          class="primary-button registration-button"
+          loading="{{registering}}"
+          disabled="{{registering}}"
+          bindtap="handleNewPlayerRegistration"
+        >
+          注册新玩家
+        </button>
+        <button
+          wx:else
+          class="primary-button registration-button"
+          loading="{{registering}}"
+          disabled="{{registering}}"
+          bindtap="handleSubmitLegacyClaim"
+        >
+          提交认领
+        </button>
+      </view>
+    </block>
   </view>
 
   <view wx:elif="{{errorMessage}}" class="state-card card error-card">

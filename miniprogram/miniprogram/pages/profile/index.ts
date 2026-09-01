@@ -39,6 +39,7 @@ Page({
     hasToken: false,
     registrationRequired: false,
     registrationToken: "",
+    registrationChoiceMade: false,
     legacyMode: false,
     playerId: "",
     phone: "",
@@ -154,6 +155,11 @@ Page({
       this.setData({
         registrationRequired: true,
         registrationToken: result.registration_token,
+        registrationChoiceMade: false,
+        legacyMode: false,
+        playerId: "",
+        phone: "",
+        errorMessage: "",
       })
       await this.loadVenues()
     } catch (error) {
@@ -224,6 +230,26 @@ Page({
     return true
   },
 
+  handleChooseNewPlayer() {
+    this.setData({
+      registrationChoiceMade: true,
+      legacyMode: false,
+      playerId: "",
+      phone: "",
+      errorMessage: "",
+    })
+  },
+
+  handleChooseLegacyPlayer() {
+    this.setData({
+      registrationChoiceMade: true,
+      legacyMode: true,
+      playerId: "",
+      phone: "",
+      errorMessage: "",
+    })
+  },
+
   handleNewPlayerRegistration() {
     if (!this.validateRegistration(false)) return
     const phone = this.data.phone.trim()
@@ -237,20 +263,22 @@ Page({
     })
   },
 
-  handleLegacyPlayerRegistration() {
-    this.setData({ legacyMode: true, playerId: "", errorMessage: "" })
-  },
-
   handleRegistrationBack() {
-    if (this.data.legacyMode) {
-      this.handleBackToNewRegistration()
+    if (this.data.registrationChoiceMade) {
+      this.handleBackToRegistrationChoice()
       return
     }
     this.returnToLogin()
   },
 
-  handleBackToNewRegistration() {
-    this.setData({ legacyMode: false, errorMessage: "" })
+  handleBackToRegistrationChoice() {
+    this.setData({
+      registrationChoiceMade: false,
+      legacyMode: false,
+      playerId: "",
+      phone: "",
+      errorMessage: "",
+    })
   },
 
   returnToLogin(message = "") {
@@ -258,6 +286,7 @@ Page({
       hasToken: false,
       registrationRequired: false,
       registrationToken: "",
+      registrationChoiceMade: false,
       legacyMode: false,
       playerId: "",
       phone: "",
@@ -304,6 +333,7 @@ Page({
         hasToken: true,
         registrationRequired: false,
         registrationToken: "",
+        registrationChoiceMade: false,
         legacyMode: false,
         playerId: "",
         phone: "",
@@ -391,6 +421,7 @@ Page({
       hasToken: false,
       registrationRequired: false,
       registrationToken: "",
+      registrationChoiceMade: false,
       legacyMode: false,
       playerId: "",
       phone: "",

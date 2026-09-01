@@ -8,48 +8,94 @@
   <block wx:else>
     <view class="card slots-card">
       <view class="section-title">本桌玩家 {{selectedPlayers.length}} / 4</view>
-      <view wx:for="{{[0, 1, 2, 3]}}" wx:key="*this" class="player-slot">
-        <block wx:if="{{selectedPlayers[index]}}">
-          <view class="slot-number">{{index + 1}}</view>
-          <view class="slot-player">{{selectedPlayers[index].player_id}}</view>
+      <block
+        wx:for="{{[0, 1, 2, 3]}}"
+        wx:for-item="slotValue"
+        wx:for-index="slotIndex"
+        wx:key="*this"
+      >
+        <view class="slot-wrap">
+          <view class="player-slot {{activeSearchSlotIndex === slotIndex ? 'search-active' : ''}}">
+            <block wx:if="{{playerSlots[slotIndex]}}">
+              <view class="slot-number">{{slotIndex + 1}}</view>
+              <view class="slot-player">{{playerSlots[slotIndex].player_id}}</view>
+              <view
+                class="remove-action"
+                data-player-id="{{playerSlots[slotIndex].player_id}}"
+                bindtap="handleRemovePlayer"
+              >移除</view>
+            </block>
+            <block wx:else>
+              <view class="slot-number empty">{{slotIndex + 1}}</view>
+              <input
+                class="slot-search-input"
+                maxlength="16"
+                value="{{slotKeywords[slotIndex]}}"
+                placeholder="输入玩家 ID 自动搜索"
+                confirm-type="search"
+                data-slot-index="{{slotIndex}}"
+                bindfocus="handleSlotSearchFocus"
+                bindinput="handleSlotKeywordInput"
+              />
+            </block>
+          </view>
+
           <view
-            class="remove-action"
-            data-player-id="{{selectedPlayers[index].player_id}}"
-            bindtap="handleRemovePlayer"
-          >移除</view>
-        </block>
-        <block wx:else>
-          <view class="slot-number empty">{{index + 1}}</view>
-          <view class="slot-placeholder">请选择玩家</view>
-        </block>
-      </view>
+            wx:if="{{activeSearchSlotIndex === slotIndex && searching}}"
+            class="slot-search-hint"
+          >正在搜索…</view>
+          <scroll-view
+            wx:elif="{{activeSearchSlotIndex === slotIndex && searchResults.length}}"
+            class="slot-search-results"
+            scroll-y
+          >
+            <view
+              wx:for="{{searchResults}}"
+              wx:for-item="result"
+              wx:key="player_id"
+              class="slot-search-result"
+              data-player-id="{{result.player_id}}"
+              data-slot-index="{{slotIndex}}"
+              bindtap="handleSelectPlayer"
+            >
+              <text class="slot-result-player">{{result.player_id}}</text>
+              <text class="slot-result-action">添加</text>
+            </view>
+          </scroll-view>
+          <view
+            wx:elif="{{activeSearchSlotIndex === slotIndex && searchHint}}"
+            class="slot-search-hint"
+          >{{searchHint}}</view>
+        </view>
+      </block>
     </view>
 
-    <view wx:if="{{selectedPlayers.length < 4}}" class="card search-card">
-      <view class="section-title">搜索同桌玩家</view>
-      <view class="search-row">
-        <input
-          class="search-input"
-          value="{{keyword}}"
-          placeholder="输入玩家 ID"
-          confirm-type="search"
-          bindinput="handleKeywordInput"
-          bindconfirm="handleSearch"
-        />
-        <button class="search-button" loading="{{searching}}" bindtap="handleSearch">搜索</button>
+    <view
+      wx:if="{{selectedPlayers.length < 4 && (recentPlayersLoading || recentPlayers.length)}}"
+      class="card recent-card"
+    >
+      <view class="recent-heading">
+        <view class="section-title">最近同桌</view>
+        <view class="recent-label">上一局</view>
       </view>
-      <view
-        wx:for="{{searchResults}}"
-        wx:key="player_id"
-        class="search-result"
-        data-player-id="{{item.player_id}}"
-        bindtap="handleSelectPlayer"
-      >
-        <text>{{item.player_id}}</text>
-        <text class="add-text">选择</text>
-      </view>
-      <view wx:if="{{keyword && !searching && searchResults.length === 0}}" class="empty-copy">
-        没有可选择的玩家
+      <view class="recent-copy">点击上一场的玩家即可快速加入，系统会重新检查其当前状态。</view>
+      <view wx:if="{{recentPlayersLoading}}" class="recent-loading">正在读取最近同桌…</view>
+      <view wx:else class="recent-player-grid">
+        <button
+          wx:for="{{recentPlayers}}"
+          wx:key="player_id"
+          class="recent-player-button {{item.selected ? 'selected' : ''}}"
+          hover-class="recent-player-button-hover"
+          disabled="{{item.selected || addingRecentPlayerId !== ''}}"
+          data-player-id="{{item.player_id}}"
+          bindtap="handleSelectRecentPlayer"
+        >
+          <view class="recent-player-tile">同</view>
+          <view class="recent-player-id">{{item.player_id}}</view>
+          <view class="recent-player-action">
+            {{item.selected ? "已添加" : (addingRecentPlayerId === item.player_id ? "检查中…" : "+ 添加")}}
+          </view>
+        </button>
       </view>
     </view>
 
