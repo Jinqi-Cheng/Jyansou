@@ -1,6 +1,6 @@
 # 谷喵生产环境部署指南
 
-> 最后更新：2026-08-26
+> 最后更新：2026-09-09
 
 本文是 `gumiao.com.cn` 首次上线和后续更新的操作手册。任何密码、私钥、微信 AppSecret、Django Secret Key 或数据库凭据都不得写入本文、聊天记录或 Git。
 
@@ -195,6 +195,38 @@ curl -I https://venue.gumiao.com.cn/venue/
 因此开发者工具仍可联调本机，上传后的体验版和正式版不会误连 localhost。上传体验版前，应在开发者工具中重新启用合法域名、TLS 和 HTTPS 校验，再完成真机内部测试。
 
 ## 12. 每次更新代码的标准流程
+
+### 12.1 推荐：项目内自动部署入口
+
+本地已配置阿里云 Workbench CLI 后，在 Windows PowerShell 中从仓库根目录运行：
+
+```powershell
+.\deploy\scripts\deploy-production.ps1 -TargetCommit <已经推送到 origin/main 的完整 commit SHA>
+```
+
+省略 `-TargetCommit` 时，脚本使用本地 `HEAD`，但仍要求本地位于 `main`、没有未提交的已跟踪文件，且 `origin/main` 与本地 `HEAD` 完全一致。未跟踪的本地导入数据不会被上传或删除。
+
+脚本固定执行以下安全流程：
+
+1. 验证本地 `main`、目标提交与 `origin/main` 一致；
+2. 通过 Workbench CLI 以 root 身份检查生产工作区、远端目标提交、服务、磁盘和内存；
+3. 在 `/var/backups/jyansou/` 创建带 commit 与时间戳的 PostgreSQL 自定义格式备份，并设为 `0600`；
+4. 使用 `git pull --ff-only` 更新，不允许强制覆盖生产目录；
+5. 使用 `--no-cache-dir` 安装锁定的生产依赖，避免在仓库中生成 `.cache/`；
+6. 加载 `/etc/jyansou/jyansou.env`，运行 Django 检查、迁移计划、迁移和静态文件收集；
+7. 重启 `jyansou`，检查 Django、Nginx、PostgreSQL、API、总后台、雀庄后台、目标提交和生产工作区。
+
+只查看将执行的远程命令、不实际部署：
+
+```powershell
+.\deploy\scripts\deploy-production.ps1 -TargetCommit <完整 commit SHA> -DryRun
+```
+
+任何阶段返回非零状态时脚本立即停止。不得跳过失败步骤、执行 `git reset --hard` 或自动回滚数据库；应保留脚本输出和备份路径，先判断失败发生在拉取前、迁移前还是重启后。
+
+服务器部署不会上传微信小程序代码。小程序 UI 更新仍需在微信开发者工具中上传体验版，完成测试后再提交审核并发布。
+
+### 12.2 备用：服务器内手工部署
 
 先备份数据库，再更新：
 
