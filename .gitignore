@@ -28,6 +28,7 @@ match_history.xls
 Thumbs.db
 
 # Test and tooling caches
+/.cache/
 .coverage
 htmlcov/
 .pytest_cache/
