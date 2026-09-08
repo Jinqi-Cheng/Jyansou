@@ -315,16 +315,94 @@ class PlayerApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_competition_ranking_skips_rank_after_tie(self):
-        for player, pt in zip(self.players, (820, 820, 700, 900)):
+        for player, pt, current_r in zip(
+            self.players,
+            (700, 700, 600, 700),
+            (1500, 1500, 2000, 1600),
+        ):
             profile = player.rating_profile
+            profile.current_rank = "三段"
             profile.current_pt = pt
-            profile.save(update_fields=("current_pt", "updated_at"))
+            profile.current_r = current_r
+            profile.save(
+                update_fields=(
+                    "current_rank",
+                    "current_pt",
+                    "current_r",
+                    "updated_at",
+                )
+            )
 
         response = self.client.get(
             reverse("player-record-summary", args=(self.players[2].player_id,))
         )
 
         self.assertEqual(response.data["venue_rank"], 4)
+
+        tied_response = self.client.get(
+            reverse("player-record-summary", args=(self.players[0].player_id,))
+        )
+
+        self.assertEqual(tied_response.data["venue_rank"], 2)
+
+    def test_venue_ranking_orders_by_rank_before_pt_and_r(self):
+        rating_values = (
+            ("五段", 0, 1400),
+            ("三段", 1100, 1200),
+            ("三段", 0, 2200),
+            ("1级", 90, 2300),
+        )
+        for player, (current_rank, current_pt, current_r) in zip(
+            self.players, rating_values
+        ):
+            profile = player.rating_profile
+            profile.current_rank = current_rank
+            profile.current_pt = current_pt
+            profile.current_r = current_r
+            profile.save(
+                update_fields=(
+                    "current_rank",
+                    "current_pt",
+                    "current_r",
+                    "updated_at",
+                )
+            )
+
+        for expected_rank, player in enumerate(self.players, start=1):
+            response = self.client.get(
+                reverse("player-record-summary", args=(player.player_id,))
+            )
+            self.assertEqual(response.data["venue_rank"], expected_rank)
+
+    def test_tenhou_players_rank_by_r_above_other_ranks(self):
+        rating_values = (
+            ("天凤位", None, 1500),
+            ("天凤位", None, 1600),
+            ("十段", 3995, 2200),
+            ("九段", 3595, 2300),
+        )
+        for player, (current_rank, current_pt, current_r) in zip(
+            self.players, rating_values
+        ):
+            profile = player.rating_profile
+            profile.current_rank = current_rank
+            profile.current_pt = current_pt
+            profile.current_r = current_r
+            profile.save(
+                update_fields=(
+                    "current_rank",
+                    "current_pt",
+                    "current_r",
+                    "updated_at",
+                )
+            )
+
+        expected_ranks = (2, 1, 3, 4)
+        for player, expected_rank in zip(self.players, expected_ranks):
+            response = self.client.get(
+                reverse("player-record-summary", args=(player.player_id,))
+            )
+            self.assertEqual(response.data["venue_rank"], expected_rank)
 
     def test_manual_seating_is_preserved(self):
         player_ids = [player.player_id for player in self.players]

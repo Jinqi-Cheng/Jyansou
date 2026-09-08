@@ -1,10 +1,52 @@
+from django.db.models import Q
 from rest_framework import serializers
 
 from accounts.models import Player
 from matches.models import Match, MatchParticipant
 from ratings.models import PlayerStatistics, RatingProfile
-from ratings.rules import RANK_PROMOTION_REQUIREMENTS
+from ratings.rules import RANK_ORDER, RANK_PROMOTION_REQUIREMENTS
 from venues.serializers import VenueSerializer
+
+
+def _venue_rank_for_player(player, rating):
+    if not player.current_venue_id or not rating.is_initialized:
+        return None
+
+    try:
+        rank_index = RANK_ORDER.index(rating.current_rank)
+    except ValueError:
+        return None
+
+    higher_rating = Q(
+        rating_profile__current_rank__in=RANK_ORDER[rank_index + 1 :]
+    )
+    same_rank = Q(rating_profile__current_rank=rating.current_rank)
+    if rating.current_pt is None:
+        higher_rating |= (
+            same_rank
+            & Q(rating_profile__current_pt__isnull=True)
+            & Q(rating_profile__current_r__gt=rating.current_r)
+        )
+    else:
+        higher_rating |= same_rank & Q(
+            rating_profile__current_pt__gt=rating.current_pt
+        )
+        higher_rating |= (
+            same_rank
+            & Q(rating_profile__current_pt=rating.current_pt)
+            & Q(rating_profile__current_r__gt=rating.current_r)
+        )
+
+    return (
+        Player.objects.filter(
+            current_venue_id=player.current_venue_id,
+            status=Player.Status.ACTIVE,
+            rating_profile__initialized_at__isnull=False,
+        )
+        .filter(higher_rating)
+        .count()
+        + 1
+    )
 
 
 class RatingProfileSerializer(serializers.ModelSerializer):
@@ -87,17 +129,7 @@ class PlayerRecordSummarySerializer(serializers.Serializer):
                 2,
             )
 
-        venue_rank = None
-        if player.current_venue_id and rating.current_pt is not None:
-            venue_rank = (
-                Player.objects.filter(
-                    current_venue_id=player.current_venue_id,
-                    status=Player.Status.ACTIVE,
-                    rating_profile__initialized_at__isnull=False,
-                    rating_profile__current_pt__gt=rating.current_pt,
-                ).count()
-                + 1
-            )
+        venue_rank = _venue_rank_for_player(player, rating)
 
         recent_placements = list(
             MatchParticipant.objects.filter(
