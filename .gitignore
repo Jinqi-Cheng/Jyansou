@@ -20,6 +20,9 @@ project.private.config.json
 # Local business data
 match_history.xls
 /test_img/
+/existing_player_data/
+/miniprogram/minitest/
+/miniprogram_qr_code/
 
 # Editors and operating systems
 .idea/
