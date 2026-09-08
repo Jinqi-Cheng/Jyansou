@@ -194,9 +194,89 @@ curl -I https://venue.gumiao.com.cn/venue/
 
 因此开发者工具仍可联调本机，上传后的体验版和正式版不会误连 localhost。上传体验版前，应在开发者工具中重新启用合法域名、TLS 和 HTTPS 校验，再完成真机内部测试。
 
-## 12. 每次更新代码的标准流程
+## 12. 通过 Workbench CLI 连接生产服务器
 
-### 12.1 推荐：项目内自动部署入口
+Workbench CLI 安装在本地 Windows 电脑，不安装在 ECS 内。它通过已经配置的阿里云 RAM 凭据连接实例，因此自动部署不需要等待 SSH 私钥密码，也不需要先执行 `ssh jyansou-ecs`。
+
+当前生产实例参数：
+
+| 参数 | 值 |
+| --- | --- |
+| Workbench CLI | `C:\Program Files\workbench\workbench.exe` |
+| Region | `cn-chengdu` |
+| Instance ID | `i-2vc4gganv4h6dhkf93cy` |
+| 默认远程用户 | `root` |
+
+### 12.1 新会话的首选连通性检查
+
+新会话需要访问生产服务器时，应直接在本地 PowerShell 执行以下命令，不要先尝试 SSH：
+
+```powershell
+& 'C:\Program Files\workbench\workbench.exe' exec `
+  --instance-id i-2vc4gganv4h6dhkf93cy `
+  --region cn-chengdu `
+  --user-name root `
+  --timeout 30 `
+  --command "whoami; hostname; date --iso-8601=seconds"
+```
+
+正常结果应依次包含 `root`、服务器主机名和当前时间。此命令成功后，后续自动检查和部署都继续使用 Workbench `exec`，无需再检查 SSH 密钥。
+
+### 12.2 执行非交互远程命令
+
+单次检查使用：
+
+```powershell
+& 'C:\Program Files\workbench\workbench.exe' exec `
+  --instance-id i-2vc4gganv4h6dhkf93cy `
+  --region cn-chengdu `
+  --user-name root `
+  --timeout 60 `
+  --command "systemctl is-active jyansou; df -h /; free -h"
+```
+
+需要程序读取结果时增加 `--output json`。每次 `exec` 都在独立 Shell 中运行，前一次命令的 `cd` 和环境变量不会保留；有上下文依赖的命令必须放在同一个 `--command` 中，并以 `set -e` 或 `set -eu` 开头，让其中任一步失败时返回非零状态。
+
+不要通过命令读取或输出 `/etc/jyansou/jyansou.env`，也不要将密码、私钥、AccessKey 或微信 AppSecret 放进 `--command`、聊天记录或仓库。
+
+### 12.3 打开交互式服务器终端
+
+只有确实需要人工逐条操作时才使用：
+
+```powershell
+& 'C:\Program Files\workbench\workbench.exe' connect `
+  --instance-id i-2vc4gganv4h6dhkf93cy `
+  --region cn-chengdu `
+  --user-name root
+```
+
+在交互终端中：
+
+- 输入 `/exit` 或按 `Ctrl+D`：退出并关闭会话；
+- 输入 `/detach`：暂时离开但保留服务器会话，下次 `connect` 会自动恢复；
+- 增加 `--new`：强制创建一个新会话，不恢复旧会话。
+
+### 12.4 Workbench 连接失败时
+
+先执行：
+
+```powershell
+& 'C:\Program Files\workbench\workbench.exe' version
+& 'C:\Program Files\workbench\workbench.exe' config list
+& 'C:\Program Files\workbench\workbench.exe' list ecs --region cn-chengdu --status Running
+```
+
+判断顺序：
+
+1. 找不到可执行文件：确认 Workbench CLI 是否仍安装在上述路径；
+2. 找不到配置或凭据过期：运行 `workbench config`，在本机交互式重新配置 RAM 凭据；凭据不得发到聊天中；
+3. 实例列表中没有目标实例：检查当前 RAM 用户是否仍有该 ECS 和 Workbench 的权限；
+4. 实例存在但 `exec` 失败：保留命令的退出码、标准输出和错误输出，停止部署并先排查；
+5. 不要因为 Workbench 失败就自动改用交互式 SSH，也不要绕过失败的部署前检查。
+
+## 13. 每次更新代码的标准流程
+
+### 13.1 推荐：项目内自动部署入口
 
 本地已配置阿里云 Workbench CLI 后，在 Windows PowerShell 中从仓库根目录运行：
 
@@ -226,7 +306,7 @@ curl -I https://venue.gumiao.com.cn/venue/
 
 服务器部署不会上传微信小程序代码。小程序 UI 更新仍需在微信开发者工具中上传体验版，完成测试后再提交审核并发布。
 
-### 12.2 备用：服务器内手工部署
+### 13.2 备用：服务器内手工部署
 
 先备份数据库，再更新：
 
@@ -247,7 +327,7 @@ curl https://api.gumiao.com.cn/api/v1/health/
 
 `git pull --ff-only` 若失败，不要强制覆盖服务器目录；先停止更新并查明服务器是否存在未提交改动。
 
-## 13. 上线前最终清单
+## 14. 上线前最终清单
 
 - [ ] ICP 备案已生效，三个子域名解析正确
 - [ ] 安全组只开放必要端口，SSH 来源受限

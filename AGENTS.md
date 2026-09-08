@@ -3,6 +3,8 @@
 ## Production deployment
 
 - Never deploy merely because code was changed or committed. Deploy only after the user explicitly requests a production deployment.
+- On this Windows workstation, use Alibaba Cloud Workbench CLI directly for production access. Do not try `ssh jyansou-ecs` first, wait on an SSH passphrase prompt, or troubleshoot `ssh-agent` unless the user specifically asks to use SSH.
+- The Workbench executable is `C:\Program Files\workbench\workbench.exe`; the ECS instance is `i-2vc4gganv4h6dhkf93cy` in `cn-chengdu`. The first connectivity check should be an `exec` call running `whoami`, as documented in `docs/deployment.md`.
 - The production deployment entry point is `deploy/scripts/deploy-production.ps1`. Run it from Windows PowerShell with Alibaba Cloud Workbench CLI credentials already configured.
 - Before deployment, run the relevant local tests, commit the intended changes, and push them to `origin/main`.
 - Prefer a full target SHA: `powershell -ExecutionPolicy Bypass -File .\deploy\scripts\deploy-production.ps1 -TargetCommit <full-sha>`.
