@@ -69,6 +69,15 @@ class PlayerModelTests(TestCase):
         with self.assertRaises(ValidationError):
             player.full_clean()
 
+    def test_player_model_accepts_legacy_eleven_digit_phone(self):
+        player = Player(
+            player_id="历史号码号码玩家",
+            phone="11500009911",
+            current_venue=self.venue_a,
+        )
+
+        player.full_clean()
+
     def test_player_in_active_match_cannot_switch_venue(self):
         players = [
             Player.objects.create(
@@ -119,6 +128,11 @@ class LegacyPlayerRecordModelTests(TestCase):
         self.assertEqual(len(choices), 21)
         self.assertEqual(choices["新人"], "新人")
         self.assertEqual(choices["天凤位"], "天凤位")
+
+    def test_legacy_record_accepts_eleven_digit_historical_phone(self):
+        record = self.build_record(phone="11500009911")
+
+        record.full_clean()
 
     def test_rank_pt_must_stay_below_promotion_requirement(self):
         record = self.build_record(current_rank="五段", current_pt=2000)
@@ -391,6 +405,42 @@ class WeChatRegistrationApiTests(TestCase):
         record.refresh_from_db()
         self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.PENDING)
         self.assertEqual(record.claimed_player, player)
+
+    def test_legacy_player_can_match_non_mobile_eleven_digit_phone(self):
+        record = LegacyPlayerRecord.objects.create(
+            player_id="历史特殊号码玩家",
+            phone="11500009911",
+            source_venue=self.venue,
+            current_rank="新人",
+            current_pt=0,
+            current_r=Decimal("1500.00"),
+            historical_total_matches=0,
+            historical_first_count=0,
+            historical_second_count=0,
+            historical_third_count=0,
+            historical_fourth_count=0,
+        )
+
+        response = self.register(
+            self.issue_registration(openid="legacy-special-phone-openid"),
+            player_id="",
+            phone="11500009911",
+            is_legacy_player=True,
+        )
+
+        self.assertEqual(response.status_code, 201)
+        record.refresh_from_db()
+        self.assertEqual(record.claim_status, LegacyPlayerRecord.ClaimStatus.PENDING)
+
+    def test_new_player_still_requires_mainland_mobile_phone(self):
+        response = self.register(
+            self.issue_registration(openid="new-special-phone-openid"),
+            phone="11500009911",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("中国大陆手机号", response.json()["error"]["message"])
+        self.assertFalse(Player.objects.exists())
 
     def test_waiting_legacy_player_can_recover_as_new_player(self):
         record = LegacyPlayerRecord.objects.create(

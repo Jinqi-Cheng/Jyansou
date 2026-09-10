@@ -219,8 +219,15 @@ Page({
       this.setData({ errorMessage: "请先设置玩家 ID。" })
       return false
     }
-    if (!/^1[3-9]\d{9}$/.test(phone)) {
-      this.setData({ errorMessage: "请输入正确的 11 位中国大陆手机号。" })
+    const phoneIsValid = isLegacyPlayer
+      ? /^\d{11}$/.test(phone)
+      : /^1[3-9]\d{9}$/.test(phone)
+    if (!phoneIsValid) {
+      this.setData({
+        errorMessage: isLegacyPlayer
+          ? "请输入原登记的 11 位号码。"
+          : "请输入正确的 11 位中国大陆手机号。",
+      })
       return false
     }
     if (!venue) {

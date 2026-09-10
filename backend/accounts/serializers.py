@@ -1,7 +1,12 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from accounts.models import Player, phone_validator, player_id_validator
+from accounts.models import (
+    Player,
+    phone_validator,
+    player_id_validator,
+    stored_phone_validator,
+)
 from ratings.serializers import PlayerStatisticsSerializer, RatingProfileSerializer
 from venues.models import Venue
 from venues.serializers import VenueSerializer
@@ -31,7 +36,7 @@ class WeChatRegistrationSerializer(serializers.Serializer):
         min_length=11,
         max_length=11,
         trim_whitespace=True,
-        validators=(phone_validator,),
+        validators=(stored_phone_validator,),
     )
     venue_id = serializers.PrimaryKeyRelatedField(
         source="venue",
@@ -44,6 +49,13 @@ class WeChatRegistrationSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"player_id": "新玩家需要先设置玩家 ID。"}
             )
+        if not attrs["is_legacy_player"]:
+            try:
+                phone_validator(attrs["phone"])
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(
+                    {"phone": exc.messages}
+                ) from exc
         return attrs
 
 

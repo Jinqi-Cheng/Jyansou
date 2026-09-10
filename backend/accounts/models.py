@@ -23,6 +23,11 @@ phone_validator = RegexValidator(
     message="请输入正确的 11 位中国大陆手机号。",
 )
 
+stored_phone_validator = RegexValidator(
+    regex=r"^\d{11}$",
+    message="手机号必须是 11 位数字。",
+)
+
 
 class User(AbstractUser):
     """Back-office user account.
@@ -76,7 +81,7 @@ class Player(models.Model):
         unique=True,
         null=True,
         blank=True,
-        validators=(phone_validator,),
+        validators=(stored_phone_validator,),
         help_text="用于后台查找玩家和匹配历史档案，不用于短信验证或通知。",
     )
     current_venue = models.ForeignKey(
@@ -219,7 +224,7 @@ class LegacyPlayerRecord(models.Model):
         "历史登记手机号",
         max_length=11,
         unique=True,
-        validators=(phone_validator,),
+        validators=(stored_phone_validator,),
     )
     source_venue = models.ForeignKey(
         Venue,
