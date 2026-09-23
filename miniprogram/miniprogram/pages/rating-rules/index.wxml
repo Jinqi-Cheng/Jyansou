@@ -1,0 +1,66 @@
+<view class="page">
+  <view class="eyebrow">RATING RULES</view>
+  <view class="title">规则详情</view>
+
+  <view class="rule-card card">
+    <view class="rule-heading"><text class="rule-mark pt-mark">PT</text><text class="section-title">顺位 PT</text></view>
+    <view class="rule-copy">一位和二位根据三个对手的赛前平均 R 计算；三位固定为 0 PT；四位按照当前段位扣分。</view>
+    <view class="formula-block">
+      <view>难度系数 =（对手平均 R − 1500）÷ 500</view>
+      <view class="formula-note">计算结果最低取 0，最高取 1</view>
+      <view class="formula-main">一位：30 + 60 × 难度系数</view>
+      <view class="formula-main">二位：15 + 30 × 难度系数</view>
+    </view>
+    <view class="rule-copy compact-copy">一、二位结果取最接近的 5 的整数倍；刚好处于中间时向上取整。</view>
+    <view class="quick-grid">
+      <view><text>对手平均 R</text><text>一位 / 二位</text></view>
+      <view><text>1500及以下</text><text>+30 / +15</text></view>
+      <view><text>约1667</text><text>+50 / +25</text></view>
+      <view><text>约1833</text><text>+70 / +35</text></view>
+      <view><text>2000及以上</text><text>+90 / +45</text></view>
+    </view>
+  </view>
+
+  <view class="rule-card card">
+    <view class="rule-heading"><text class="rule-mark rank-mark">段</text><text class="section-title">升降段</text></view>
+    <view class="rule-list">
+      <view>达到当前段位升段线后立即升一个段位。</view>
+      <view>PT 跌到 0 以下时立即降一个段位。</view>
+      <view>升降后重置为新段位的进入 PT，溢出或负数部分不继承。</view>
+      <view>每场最多升或降一个段位；级位最低保护到 3级。</view>
+      <view>天凤位不再计算 PT，也不会降段。</view>
+    </view>
+  </view>
+
+  <view class="rule-card card rank-table-card">
+    <view class="section-title">段位 PT 表</view>
+    <view class="rank-table">
+      <view class="rank-row rank-head"><text>段位</text><text>进入 PT</text><text>升段线</text><text>四位</text></view>
+      <view wx:for="{{rankRules}}" wx:key="rank" class="rank-row">
+        <text>{{item.rank}}</text><text>{{item.initialPt}}</text><text>{{item.promotionPt}}</text><text class="fourth-value">{{item.fourthPt}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="rule-card card">
+    <view class="rule-heading"><text class="rule-mark r-mark">R</text><text class="section-title">R 值变化</text></view>
+    <view class="rule-copy">R 值衡量当前实际实力，不直接决定升段。每名玩家分别按照赛前数据计算：</view>
+    <view class="formula-block">
+      <view class="formula-main">R 变化 = K ×（顺位基础分 + 对手修正）</view>
+      <view>对手修正 =（用于计算的全桌平均 R − 自己赛前 R）÷ 40</view>
+      <view class="formula-note">全桌平均 R 低于 1500 时按 1500 计算</view>
+      <view>K = max（0.2，1 − 0.002 × 赛前总对局数）</view>
+    </view>
+    <view class="placement-grid">
+      <view><text>一位</text><text class="gain">+30</text></view>
+      <view><text>二位</text><text class="gain">+10</text></view>
+      <view><text>三位</text><text class="loss">−10</text></view>
+      <view><text>四位</text><text class="loss">−30</text></view>
+    </view>
+    <view class="rule-copy compact-copy">上表为顺位基础分。最终 R 变化还会受到同桌强度和本人历史对局数影响，并保留两位小数。</view>
+  </view>
+
+  <view class="rule-card card final-note">
+    所有 PT、R、升降段计算均使用本场开始前的数据。无效或取消的对局不计入战绩。
+  </view>
+</view>

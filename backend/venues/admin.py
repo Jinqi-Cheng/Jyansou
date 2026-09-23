@@ -1,13 +1,20 @@
 from django.contrib import admin
+from django.contrib.admin.utils import quote
+from django.core.exceptions import PermissionDenied
 from django.db.models import F
+from django.http import HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from rest_framework.exceptions import ValidationError
 
 from accounts.admin_scoping import available_venues, is_venue_staff
 from config.admin_sites import platform_admin_site, venue_admin_site
 from venues.admin_qr import qr_code_data_uri
 from venues.models import Venue, VenueVisit
 from venues.qr_codes import CHECK_IN, CHECK_OUT, create_attendance_qr_code
+from venues.services import manual_check_out_visit
 
 
 @admin.register(Venue, site=venue_admin_site)
@@ -104,10 +111,13 @@ class VenueVisitAdmin(admin.ModelAdmin):
         "checked_in_at",
         "checked_out_at",
         "duration_display",
+        "checkout_method_display",
+        "checked_out_by",
+        "manual_checkout_button",
     )
-    list_filter = ("venue", "checked_in_at", "checked_out_at")
+    list_filter = ("venue", "checkout_method", "checked_in_at", "checked_out_at")
     search_fields = ("player__player_id", "=player__phone")
-    list_select_related = ("player", "venue")
+    list_select_related = ("player", "venue", "checked_out_by")
     readonly_fields = (
         "venue",
         "player",
@@ -116,6 +126,8 @@ class VenueVisitAdmin(admin.ModelAdmin):
         "checked_in_at",
         "checked_out_at",
         "duration_display",
+        "checkout_method_display",
+        "checked_out_by",
         "created_at",
         "updated_at",
     )
@@ -134,6 +146,86 @@ class VenueVisitAdmin(admin.ModelAdmin):
             return "-"
         hours, minutes = divmod(obj.duration_minutes, 60)
         return f"{hours:02d}小时{minutes:02d}分钟"
+
+    @admin.display(description="出场方式", ordering="checkout_method")
+    def checkout_method_display(self, obj):
+        return obj.get_checkout_method_display() or "-"
+
+    @admin.display(description="操作")
+    def manual_checkout_button(self, obj):
+        if not obj.is_checked_in:
+            return "-"
+        opts = self.model._meta
+        url = reverse(
+            f"{self.admin_site.name}:{opts.app_label}_{opts.model_name}_manual_checkout",
+            args=(quote(obj.pk),),
+        )
+        return format_html('<a class="button" href="{}">手动出场</a>', url)
+
+    def get_urls(self):
+        urls = super().get_urls()
+        opts = self.model._meta
+        custom_urls = [
+            path(
+                "<path:object_id>/manual-checkout/",
+                self.admin_site.admin_view(self.manual_checkout_view),
+                name=f"{opts.app_label}_{opts.model_name}_manual_checkout",
+            )
+        ]
+        return custom_urls + urls
+
+    def manual_checkout_view(self, request, object_id):
+        visit = self.get_object(request, object_id)
+        if visit is None or not self.has_view_permission(request, visit):
+            raise PermissionDenied
+
+        changelist_url = reverse(
+            f"{self.admin_site.name}:venues_venuevisit_changelist"
+        )
+        if not visit.is_checked_in:
+            self.message_user(request, "该玩家已经出场，无需重复操作。", level="error")
+            return HttpResponseRedirect(changelist_url)
+
+        if request.method == "POST":
+            try:
+                visit = manual_check_out_visit(
+                    visit_id=visit.pk,
+                    actor=request.user,
+                )
+            except ValidationError as exc:
+                detail = exc.detail
+                if isinstance(detail, (list, tuple)) and detail:
+                    detail = detail[0]
+                self.message_user(request, str(detail), level="error")
+            else:
+                self.message_user(
+                    request,
+                    (
+                        f"已将玩家 {visit.player.player_id} 手动出场，"
+                        f"在场时长 {self.duration_display(visit)}。"
+                    ),
+                    level="success",
+                )
+            return HttpResponseRedirect(changelist_url)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "确认手动出场",
+            "opts": self.model._meta,
+            "original": visit,
+            "visit": visit,
+            "index_url": reverse(f"{self.admin_site.name}:index"),
+            "app_list_url": reverse(
+                f"{self.admin_site.name}:app_list",
+                kwargs={"app_label": self.model._meta.app_label},
+            ),
+            "cancel_url": changelist_url,
+        }
+        return TemplateResponse(
+            request,
+            "admin/venues/venuevisit/manual_checkout_confirmation.html",
+            context,
+        )
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)

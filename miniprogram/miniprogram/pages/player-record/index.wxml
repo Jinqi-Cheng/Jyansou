@@ -13,7 +13,9 @@
     <view class="hero-card card">
       <view class="hero-main">
         <view><view class="field-label">玩家 ID</view><view class="player-id">{{summary.playerId}}</view></view>
-        <view class="rank-badge">{{summary.venueRank}}</view>
+        <view class="rank-badge {{summary.hasVenue ? 'rank-badge-link' : ''}}" bindtap="handleViewVenueRanking">
+          {{summary.venueRank}}<text wx:if="{{summary.hasVenue}}" class="rank-arrow">›</text>
+        </view>
       </view>
       <view class="hero-row"><text>所属雀庄</text><text class="hero-value">{{summary.venueName}}</text></view>
       <view class="hero-row"><text>当前段位 / PT</text><text class="hero-value">{{summary.rankAndPt}}</text></view>
@@ -35,7 +37,7 @@
     </view>
 
     <view class="trend-card card">
-      <view class="section-title">最近 10 场顺位</view>
+      <view class="section-title">最近 5 场顺位</view>
       <view wx:if="{{recentPlacements.length}}" class="chart-wrap">
         <canvas id="rankChart" canvas-id="rankChart" class="rank-chart"></canvas>
         <view class="chart-axis"><text>较早</text><text>最近</text></view>

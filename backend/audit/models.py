@@ -15,6 +15,7 @@ class AuditLog(models.Model):
         PHONE_REBIND = "PHONE_REBIND", "手机号换绑"
         INITIALIZE_RATING = "INITIALIZE_RATING", "录入初始段位"
         CONFIRM_LEGACY_CLAIM = "CONFIRM_LEGACY_CLAIM", "确认历史档案认领"
+        MANUAL_CHECK_OUT = "MANUAL_CHECK_OUT", "后台手动出场"
 
     actor = models.ForeignKey(
         User,

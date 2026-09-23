@@ -15,7 +15,12 @@ from matches.api_views import (
     RecordListAPIView,
     SubmitScoresAPIView,
 )
-from ratings.api_views import RecordSummaryAPIView, StatisticsAPIView
+from ratings.api_views import (
+    FortuneRankingAPIView,
+    RecordSummaryAPIView,
+    StatisticsAPIView,
+    VenueRankingAPIView,
+)
 from venues.api_views import (
     PlayerAttendanceAPIView,
     PlayerCheckInAPIView,
@@ -75,4 +80,6 @@ urlpatterns = [
         name="player-record-summary",
     ),
     path("statistics/", StatisticsAPIView.as_view(), name="statistics"),
+    path("rankings/venue/", VenueRankingAPIView.as_view(), name="venue-ranking"),
+    path("rankings/fortune/", FortuneRankingAPIView.as_view(), name="fortune-ranking"),
 ]

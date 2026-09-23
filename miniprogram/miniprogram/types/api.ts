@@ -154,6 +154,33 @@ export interface RecordSummary {
   recent_placements: RecentPlacement[]
 }
 
+export interface VenueRankingPlayer {
+  venue_rank: number
+  player_id: string
+  current_rank: string
+  current_pt: number | null
+  current_r: number | string
+  is_current_player: boolean
+}
+
+export interface VenueRankingResponse {
+  venue: Pick<Venue, "id" | "name">
+  players: VenueRankingPlayer[]
+}
+
+export interface FortuneRankingPlayer {
+  player_id: string
+  fortune_value: number
+  encounters: number
+  win_rate: number
+  opponent_average_rank: number
+  own_average_rank: number
+}
+
+export interface FortuneRankingResponse {
+  players: FortuneRankingPlayer[]
+}
+
 export interface MatchRecord {
   id: string
   venue: Venue

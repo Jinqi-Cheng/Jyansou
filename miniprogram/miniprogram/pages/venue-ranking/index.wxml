@@ -1,0 +1,32 @@
+<view class="page">
+  <view class="eyebrow">VENUE RANKING</view>
+  <view class="title">雀庄排名</view>
+  <view class="subtitle">{{venueName || "当前雀庄"}} · 按段位、PT、R 值综合排序。</view>
+
+  <view wx:if="{{loading && !players.length}}" class="state-card card">正在加载排名…</view>
+  <view wx:elif="{{errorMessage}}" class="state-card card error-card">
+    <view>{{errorMessage}}</view>
+    <button class="secondary-button retry-button" bindtap="handleRetry">重新加载</button>
+  </view>
+  <view wx:elif="{{!players.length}}" class="state-card card">当前雀庄暂无可展示的玩家。</view>
+
+  <view wx:else class="ranking-card card">
+    <view
+      wx:for="{{players}}"
+      wx:key="player_id"
+      class="ranking-row {{item.is_current_player ? 'current-player' : ''}}"
+      data-player-id="{{item.player_id}}"
+      bindtap="handlePlayerTap"
+    >
+      <view class="place">{{item.venue_rank}}</view>
+      <view class="player-main">
+        <view class="player-line">
+          <text class="player-id">{{item.player_id}}</text>
+          <text wx:if="{{item.is_current_player}}" class="me-badge">我</text>
+        </view>
+        <view class="rating-line">{{item.current_rank}} · {{item.ptDisplay}} · R {{item.rDisplay}}</view>
+      </view>
+      <view class="chevron">›</view>
+    </view>
+  </view>
+</view>

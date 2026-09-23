@@ -50,6 +50,10 @@ class Venue(models.Model):
 
 
 class VenueVisit(models.Model):
+    class CheckoutMethod(models.TextChoices):
+        QR_CODE = "QR_CODE", "扫码出场"
+        MANUAL_ADMIN = "MANUAL_ADMIN", "后台手动出场"
+
     venue = models.ForeignKey(
         Venue,
         verbose_name="所属雀庄",
@@ -66,6 +70,21 @@ class VenueVisit(models.Model):
     checked_out_at = models.DateTimeField("出场时间", null=True, blank=True)
     duration_minutes = models.PositiveIntegerField(
         "在场时长（分钟）",
+        null=True,
+        blank=True,
+    )
+    checkout_method = models.CharField(
+        "出场方式",
+        max_length=20,
+        choices=CheckoutMethod.choices,
+        blank=True,
+        default="",
+    )
+    checked_out_by = models.ForeignKey(
+        "accounts.User",
+        verbose_name="出场操作人",
+        on_delete=models.PROTECT,
+        related_name="checked_out_venue_visits",
         null=True,
         blank=True,
     )

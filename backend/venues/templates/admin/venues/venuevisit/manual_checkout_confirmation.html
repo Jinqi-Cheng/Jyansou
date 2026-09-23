@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{{ index_url }}">首页</a>
+  &rsaquo; <a href="{{ app_list_url }}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{{ cancel_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; 确认手动出场
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <fieldset class="module aligned">
+    <div class="form-row"><strong>玩家：</strong>{{ visit.player.player_id }}</div>
+    <div class="form-row"><strong>所属雀庄：</strong>{{ visit.venue.name }}</div>
+    <div class="form-row"><strong>入场时间：</strong>{{ visit.checked_in_at }}</div>
+  </fieldset>
+  <p>确认后将使用服务器当前时间记录出场时间并计算在场时长。该操作会记录当前操作账号。</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="submit-row">
+      <input type="submit" value="确认手动出场" class="default">
+      <a href="{{ cancel_url }}" class="closelink">取消</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

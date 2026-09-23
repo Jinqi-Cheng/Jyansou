@@ -63,4 +63,14 @@ Page({
   handleRetry() {
     void this.loadSummary()
   },
+
+  handleViewVenueRanking() {
+    if (!this.data.summary?.hasVenue) {
+      wx.showToast({ title: "该玩家暂未选择雀庄", icon: "none" })
+      return
+    }
+    wx.navigateTo({
+      url: `/pages/venue-ranking/index?playerId=${encodeURIComponent(this.data.playerId)}`,
+    })
+  },
 })

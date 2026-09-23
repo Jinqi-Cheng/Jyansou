@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
@@ -403,6 +405,134 @@ class PlayerApiTests(APITestCase):
                 reverse("player-record-summary", args=(player.player_id,))
             )
             self.assertEqual(response.data["venue_rank"], expected_rank)
+
+    def test_venue_ranking_returns_all_initialized_active_players(self):
+        rating_values = (
+            ("三段", 700, 1500),
+            ("五段", 0, 1400),
+            ("三段", 700, 1500),
+            ("1级", 90, 2300),
+        )
+        for player, (current_rank, current_pt, current_r) in zip(
+            self.players,
+            rating_values,
+        ):
+            profile = player.rating_profile
+            profile.current_rank = current_rank
+            profile.current_pt = current_pt
+            profile.current_r = current_r
+            profile.save(
+                update_fields=(
+                    "current_rank",
+                    "current_pt",
+                    "current_r",
+                    "updated_at",
+                )
+            )
+
+        response = self.client.get(reverse("venue-ranking"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["venue"]["name"], self.venue.name)
+        self.assertEqual(
+            [item["player_id"] for item in response.data["players"]],
+            [
+                self.players[1].player_id,
+                self.players[0].player_id,
+                self.players[2].player_id,
+                self.players[3].player_id,
+            ],
+        )
+        self.assertEqual(
+            [item["venue_rank"] for item in response.data["players"]],
+            [1, 2, 2, 4],
+        )
+        self.assertTrue(response.data["players"][1]["is_current_player"])
+
+    def test_venue_ranking_can_open_the_public_players_current_venue(self):
+        initialize_player_with_defaults(self.other_player)
+
+        response = self.client.get(
+            reverse("venue-ranking"),
+            {"player_id": self.other_player.player_id},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["venue"]["name"], self.other_venue.name)
+        self.assertEqual(len(response.data["players"]), 1)
+        self.assertEqual(
+            response.data["players"][0]["player_id"],
+            self.other_player.player_id,
+        )
+        self.assertFalse(response.data["players"][0]["is_current_player"])
+
+    def test_fortune_ranking_returns_positive_and_negative_values(self):
+        match = Match.objects.create(
+            venue=self.venue,
+            created_by=self.players[0],
+            status=Match.Status.COMPLETED,
+            is_valid=True,
+            completed_at=timezone.now(),
+        )
+        for player, seat, rank in zip(
+            self.players,
+            MatchParticipant.Seat.values,
+            (2, 1, 3, 4),
+        ):
+            MatchParticipant.objects.create(
+                match=match,
+                player=player,
+                seat=seat,
+                rank=rank,
+                final_score=25_000,
+                is_active=False,
+            )
+
+        response = self.client.get(reverse("fortune-ranking"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        players = response.data["players"]
+        self.assertEqual(
+            [item["player_id"] for item in players],
+            [
+                self.players[2].player_id,
+                self.players[3].player_id,
+                self.players[1].player_id,
+            ],
+        )
+        self.assertEqual(players[0]["fortune_value"], 9.1)
+        self.assertEqual(players[0]["win_rate"], 1.0)
+        self.assertEqual(players[0]["opponent_average_rank"], 3.0)
+        self.assertEqual(players[0]["own_average_rank"], 2.0)
+        self.assertEqual(players[-1]["fortune_value"], -9.1)
+
+    def test_record_summary_only_returns_latest_five_placements_oldest_first(self):
+        started_at = timezone.now() - timedelta(days=1)
+        for index in range(6):
+            match = Match.objects.create(
+                venue=self.venue,
+                created_by=self.players[0],
+                status=Match.Status.COMPLETED,
+                is_valid=True,
+                started_at=started_at + timedelta(minutes=index),
+                completed_at=started_at + timedelta(minutes=index + 1),
+            )
+            MatchParticipant.objects.create(
+                match=match,
+                player=self.players[0],
+                seat=MatchParticipant.Seat.EAST,
+                rank=(index % 4) + 1,
+                final_score=25_000,
+                is_active=False,
+            )
+
+        response = self.client.get(reverse("record-summary"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["rank"] for item in response.data["recent_placements"]],
+            [2, 3, 4, 1, 2],
+        )
 
     def test_manual_seating_is_preserved(self):
         player_ids = [player.player_id for player in self.players]

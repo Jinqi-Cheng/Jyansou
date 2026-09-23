@@ -28,14 +28,19 @@
           <view class="field-label">玩家 ID</view>
           <view class="player-id">{{summary.playerId}}</view>
         </view>
-        <view class="rank-badge">{{summary.venueRank}}</view>
+        <view class="rank-badge {{summary.hasVenue ? 'rank-badge-link' : ''}}" bindtap="handleViewVenueRanking">
+          {{summary.venueRank}}<text wx:if="{{summary.hasVenue}}" class="rank-arrow">›</text>
+        </view>
       </view>
       <view class="hero-row"><text>所属雀庄</text><text class="hero-value">{{summary.venueName}}</text></view>
       <view class="hero-row"><text>当前段位 / PT</text><text class="hero-value">{{summary.rankAndPt}}</text></view>
     </view>
 
     <view class="metrics-card card">
-      <view class="section-title">总数据</view>
+      <view class="section-heading">
+        <view class="section-title">总数据</view>
+        <view class="rules-link" bindtap="handleViewRatingRules">规则详情 <text>›</text></view>
+      </view>
       <view class="metrics-grid">
         <view class="metric-item"><view class="metric-value">{{summary.totalMatches}}</view><view class="field-label">总对局数</view></view>
         <view class="metric-item"><view class="metric-value">{{summary.currentR}}</view><view class="field-label">R 值</view></view>
@@ -50,7 +55,7 @@
     </view>
 
     <view class="trend-card card">
-      <view class="section-title">最近 10 场顺位</view>
+      <view class="section-title">最近 5 场顺位</view>
       <view wx:if="{{recentPlacements.length}}" class="chart-wrap">
         <canvas id="rankChart" canvas-id="rankChart" class="rank-chart"></canvas>
         <view class="chart-axis"><text>较早</text><text>最近</text></view>
@@ -58,6 +63,17 @@
       <view wx:else class="empty-copy">还没有系统内有效对局。</view>
     </view>
 
-    <button class="primary-button history-button" bindtap="handleViewHistory">查看历史对局</button>
+    <view class="record-actions">
+      <view class="record-action history-action" bindtap="handleViewHistory">
+        <view class="action-mark">局</view>
+        <view class="action-copy"><view class="action-title">历史对局</view><view class="action-meta">逐场查看成绩</view></view>
+        <view class="action-arrow">›</view>
+      </view>
+      <view class="record-action fortune-action" bindtap="handleViewFortuneRanking">
+        <view class="action-mark">福</view>
+        <view class="action-copy"><view class="action-title">福星榜</view><view class="action-meta">查看相遇战绩</view></view>
+        <view class="action-arrow">›</view>
+      </view>
+    </view>
   </block>
 </view>

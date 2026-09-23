@@ -1,0 +1,95 @@
+.state-card,
+.ranking-card {
+  margin-top: 28rpx;
+}
+
+.state-card {
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.error-card {
+  border-color: #efb6c0;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.retry-button {
+  margin-top: 22rpx;
+}
+
+.ranking-card {
+  padding: 8rpx 28rpx;
+}
+
+.ranking-row {
+  display: flex;
+  align-items: center;
+  min-height: 118rpx;
+  border-bottom: 1rpx solid var(--color-border);
+}
+
+.ranking-row:last-child {
+  border-bottom: 0;
+}
+
+.ranking-row:active {
+  background: #fffaf5;
+}
+
+.current-player {
+  margin: 0 -16rpx;
+  padding: 0 16rpx;
+  border-radius: 18rpx;
+  background: var(--color-lime-soft);
+}
+
+.place {
+  width: 76rpx;
+  color: var(--color-primary);
+  font-size: 34rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.player-line {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.player-id {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 29rpx;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-badge {
+  flex: 0 0 auto;
+  padding: 2rpx 10rpx;
+  border-radius: 9rpx;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 19rpx;
+  font-weight: 800;
+}
+
+.rating-line {
+  margin-top: 5rpx;
+  color: var(--color-muted);
+  font-size: 23rpx;
+}
+
+.chevron {
+  margin-left: 12rpx;
+  color: #a59ca8;
+  font-size: 38rpx;
+}

@@ -61,6 +61,38 @@ def get_latest_visit(player):
     )
 
 
+def _ensure_player_can_check_out(player):
+    from matches.models import MatchParticipant
+
+    if MatchParticipant.objects.filter(
+        player=player,
+        is_active=True,
+    ).exists():
+        raise ValidationError("玩家在对局内无法出场，请先结束当前对局")
+
+
+def _complete_check_out(*, visit, checkout_method, checked_out_by=None):
+    checked_out_at = timezone.now()
+    elapsed_seconds = max(
+        0,
+        int((checked_out_at - visit.checked_in_at).total_seconds()),
+    )
+    visit.checked_out_at = checked_out_at
+    visit.duration_minutes = elapsed_seconds // 60
+    visit.checkout_method = checkout_method
+    visit.checked_out_by = checked_out_by
+    visit.save(
+        update_fields=(
+            "checked_out_at",
+            "duration_minutes",
+            "checkout_method",
+            "checked_out_by",
+            "updated_at",
+        )
+    )
+    return visit
+
+
 @transaction.atomic
 def check_in_player(*, player, qr_code):
     # Lock only the player row. ``current_venue`` is nullable, so joining it in
@@ -94,13 +126,7 @@ def check_out_player(*, player, qr_code):
     if payload["action"] != CHECK_OUT:
         raise ValidationError("已经在场内")
 
-    from matches.models import MatchParticipant
-
-    if MatchParticipant.objects.filter(
-        player=locked_player,
-        is_active=True,
-    ).exists():
-        raise ValidationError("玩家在对局内无法出场，请先结束当前对局")
+    _ensure_player_can_check_out(locked_player)
 
     visit = (
         VenueVisit.objects.select_for_update()
@@ -113,12 +139,56 @@ def check_out_player(*, player, qr_code):
     if venue.pk != visit.venue_id:
         _invalid_qr()
 
-    checked_out_at = timezone.now()
-    elapsed_seconds = max(
-        0,
-        int((checked_out_at - visit.checked_in_at).total_seconds()),
+    return _complete_check_out(
+        visit=visit,
+        checkout_method=VenueVisit.CheckoutMethod.QR_CODE,
     )
-    visit.checked_out_at = checked_out_at
-    visit.duration_minutes = elapsed_seconds // 60
-    visit.save(update_fields=("checked_out_at", "duration_minutes", "updated_at"))
+
+
+@transaction.atomic
+def manual_check_out_visit(*, visit_id, actor):
+    visit_player_id = (
+        VenueVisit.objects.filter(pk=visit_id)
+        .values_list("player_id", flat=True)
+        .first()
+    )
+    if visit_player_id is None:
+        raise ValidationError("到店记录不存在。")
+
+    # Keep the lock order identical to QR checkout so the two checkout paths
+    # cannot deadlock when they happen at nearly the same time.
+    locked_player = Player.objects.select_for_update().get(pk=visit_player_id)
+    _ensure_player_can_check_out(locked_player)
+    visit = (
+        VenueVisit.objects.select_for_update()
+        .select_related("venue", "player")
+        .filter(pk=visit_id, player=locked_player)
+        .first()
+    )
+    if visit is None:
+        raise ValidationError("到店记录不存在。")
+    if not visit.is_checked_in:
+        raise ValidationError("该玩家已经出场，无需重复操作。")
+
+    visit = _complete_check_out(
+        visit=visit,
+        checkout_method=VenueVisit.CheckoutMethod.MANUAL_ADMIN,
+        checked_out_by=actor,
+    )
+
+    from audit.models import AuditLog
+
+    AuditLog.objects.create(
+        actor=actor,
+        venue=visit.venue,
+        player=visit.player,
+        action=AuditLog.Action.MANUAL_CHECK_OUT,
+        object_type="VenueVisit",
+        object_id=str(visit.pk),
+        changes={
+            "checkout_method": VenueVisit.CheckoutMethod.MANUAL_ADMIN,
+            "checked_out_at": visit.checked_out_at.isoformat(),
+            "duration_minutes": visit.duration_minutes,
+        },
+    )
     return visit

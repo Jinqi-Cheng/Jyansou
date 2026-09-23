@@ -4,6 +4,9 @@
     "pages/start-match/index",
     "pages/current-match/index",
     "pages/records/index",
+    "pages/venue-ranking/index",
+    "pages/fortune-ranking/index",
+    "pages/rating-rules/index",
     "pages/history/index",
     "pages/player-record/index",
     "pages/profile/index"

@@ -1,0 +1,47 @@
+<view class="page">
+  <view class="eyebrow">LUCKY STARS</view>
+  <view class="title">福星榜</view>
+
+  <view wx:if="{{loading && !players.length}}" class="state-card card">正在计算福星榜…</view>
+  <view wx:elif="{{errorMessage}}" class="state-card card error-card">
+    <view>{{errorMessage}}</view>
+    <button class="secondary-button retry-button" bindtap="handleRetry">重新加载</button>
+  </view>
+  <view wx:elif="{{!players.length}}" class="state-card card">完成对局后，这里会出现与你相遇过的玩家。</view>
+
+  <view wx:else class="fortune-list">
+    <view
+      wx:for="{{players}}"
+      wx:key="player_id"
+      class="fortune-card card"
+      data-player-id="{{item.player_id}}"
+      bindtap="handlePlayerTap"
+    >
+      <view class="fortune-head">
+        <view class="player-id">{{item.player_id}}</view>
+        <view class="fortune-score {{item.fortuneClass}}">
+          <text class="fortune-score-label">福星值</text>
+          <text class="fortune-value">{{item.fortuneDisplay}}</text>
+        </view>
+      </view>
+      <view class="fortune-metrics">
+        <view class="fortune-metric">
+          <view class="metric-number">{{item.encounters}}</view>
+          <view class="metric-label">相遇次数</view>
+        </view>
+        <view class="fortune-metric">
+          <view class="metric-number">{{item.winRateDisplay}}</view>
+          <view class="metric-label">我胜率</view>
+        </view>
+        <view class="fortune-metric">
+          <view class="metric-number">{{item.ownAverageDisplay}}</view>
+          <view class="metric-label">我均顺</view>
+        </view>
+        <view class="fortune-metric">
+          <view class="metric-number">{{item.opponentAverageDisplay}}</view>
+          <view class="metric-label">TA均顺</view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

@@ -14,6 +14,7 @@ export interface RecordSummaryView {
   highestScore: string
   averageRank: string
   averageScore: string
+  hasVenue: boolean
 }
 
 function formatDecimal(value: number | string | null, digits = 2): string {
@@ -53,6 +54,7 @@ export function buildRecordSummaryView(summary: RecordSummary): RecordSummaryVie
     averageRank:
       summary.average_rank === null ? "—" : `${formatDecimal(summary.average_rank)} 位`,
     averageScore: formatDecimal(summary.statistics.average_score),
+    hasVenue: Boolean(summary.venue),
   }
 }
 

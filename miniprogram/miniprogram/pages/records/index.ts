@@ -84,6 +84,26 @@ Page({
     wx.navigateTo({ url: "/pages/history/index" })
   },
 
+  handleViewVenueRanking() {
+    if (!this.data.summary?.hasVenue) {
+      wx.showToast({ title: "请先选择雀庄", icon: "none" })
+      return
+    }
+    wx.navigateTo({ url: "/pages/venue-ranking/index" })
+  },
+
+  handleViewFortuneRanking() {
+    if (this.data.isGuest) {
+      showLoginPrompt()
+      return
+    }
+    wx.navigateTo({ url: "/pages/fortune-ranking/index" })
+  },
+
+  handleViewRatingRules() {
+    wx.navigateTo({ url: "/pages/rating-rules/index" })
+  },
+
   handleGuestLogin() {
     showLoginPrompt()
   },

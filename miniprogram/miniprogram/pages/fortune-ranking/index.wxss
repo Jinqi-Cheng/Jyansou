@@ -1,0 +1,121 @@
+.state-card,
+.fortune-list {
+  margin-top: 28rpx;
+}
+
+.state-card {
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.error-card {
+  border-color: #efb6c0;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.retry-button {
+  margin-top: 22rpx;
+}
+
+.fortune-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.fortune-card {
+  position: relative;
+  overflow: hidden;
+  padding: 28rpx;
+}
+
+.fortune-card:active {
+  transform: translateY(2rpx);
+  background: #fffaf5;
+}
+
+.fortune-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+}
+
+.player-id {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 31rpx;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fortune-score {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 10rpx;
+  min-width: 150rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 16rpx;
+  background: var(--color-primary-soft);
+}
+
+.fortune-score-label {
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.fortune-value {
+  font-size: 34rpx;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.fortune-positive {
+  color: var(--color-primary);
+}
+
+.fortune-negative {
+  background: var(--color-blue-soft);
+  color: var(--color-blue);
+}
+
+.fortune-neutral {
+  background: #f1edf3;
+  color: var(--color-muted);
+}
+
+.fortune-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 24rpx;
+}
+
+.fortune-metric {
+  min-width: 0;
+  padding: 16rpx 6rpx;
+  border-radius: 14rpx;
+  background: #fffaf5;
+  text-align: center;
+}
+
+.metric-number {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: 25rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-label {
+  margin-top: 3rpx;
+  color: var(--color-muted);
+  font-size: 19rpx;
+  font-weight: 600;
+}
