@@ -37,7 +37,7 @@
     </view>
 
     <view class="trend-card card">
-      <view class="section-title">最近 5 场顺位</view>
+      <view class="section-title">最近 10 场顺位</view>
       <view wx:if="{{recentPlacements.length}}" class="chart-wrap">
         <canvas id="rankChart" canvas-id="rankChart" class="rank-chart"></canvas>
         <view class="chart-axis"><text>较早</text><text>最近</text></view>

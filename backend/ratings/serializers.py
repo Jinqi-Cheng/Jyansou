@@ -139,7 +139,7 @@ class PlayerRecordSummarySerializer(serializers.Serializer):
                 rank__isnull=False,
             )
             .select_related("match")
-            .order_by("-match__started_at")[:5]
+            .order_by("-match__started_at")[:10]
         )
         recent_placements.reverse()
 

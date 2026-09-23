@@ -506,9 +506,12 @@ class PlayerApiTests(APITestCase):
         self.assertEqual(players[0]["own_average_rank"], 2.0)
         self.assertEqual(players[-1]["fortune_value"], -9.1)
 
-    def test_record_summary_only_returns_latest_five_placements_oldest_first(self):
+    def test_record_summary_only_returns_latest_ten_placements_oldest_first(self):
         started_at = timezone.now() - timedelta(days=1)
-        for index in range(6):
+        expected_ranks = []
+        for index in range(11):
+            rank = (index % 4) + 1
+            expected_ranks.append(rank)
             match = Match.objects.create(
                 venue=self.venue,
                 created_by=self.players[0],
@@ -521,7 +524,7 @@ class PlayerApiTests(APITestCase):
                 match=match,
                 player=self.players[0],
                 seat=MatchParticipant.Seat.EAST,
-                rank=(index % 4) + 1,
+                rank=rank,
                 final_score=25_000,
                 is_active=False,
             )
@@ -531,7 +534,7 @@ class PlayerApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             [item["rank"] for item in response.data["recent_placements"]],
-            [2, 3, 4, 1, 2],
+            expected_ranks[-10:],
         )
 
     def test_manual_seating_is_preserved(self):
