@@ -42,6 +42,14 @@ function Invoke-RemotePhase {
         return
     }
 
+    # Windows PowerShell 5 can strip embedded double quotes when a multiline
+    # command is forwarded to a native executable. Transport the script as
+    # base64 so Workbench always receives one quote-free argument, then decode
+    # and execute it with the remote POSIX shell.
+    $commandBytes = [System.Text.Encoding]::UTF8.GetBytes($Command)
+    $encodedCommand = [Convert]::ToBase64String($commandBytes)
+    $transportCommand = "printf %s $encodedCommand | base64 -d | sh"
+
     $arguments = @(
         "exec",
         "--instance-id", $InstanceId,
@@ -49,7 +57,7 @@ function Invoke-RemotePhase {
         "--user-name", "root",
         "--timeout", [string]$TimeoutSeconds,
         "--output", "json",
-        "--command", $Command
+        "--command", $transportCommand
     )
     $raw = & $script:workbenchExecutable @arguments 2>&1
     $workbenchExitCode = $LASTEXITCODE
