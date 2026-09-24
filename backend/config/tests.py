@@ -30,6 +30,8 @@ PRODUCTION_ENV_KEYS = {
     "POSTGRES_CONN_MAX_AGE",
     "WECHAT_MINIPROGRAM_APP_ID",
     "WECHAT_MINIPROGRAM_APP_SECRET",
+    "WECHAT_BOT_API_TOKEN",
+    "WECHAT_BOT_LEASE_SECONDS",
 }
 
 
@@ -91,6 +93,7 @@ print(json.dumps({
             "POSTGRES_PORT": "5433",
             "WECHAT_MINIPROGRAM_APP_ID": "test-app-id",
             "WECHAT_MINIPROGRAM_APP_SECRET": "test-app-secret",
+            "WECHAT_BOT_API_TOKEN": "test-only-bot-token",
         }
 
     def test_production_uses_postgresql_and_secure_defaults(self):
@@ -139,3 +142,12 @@ print(json.dumps({
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("DJANGO_ALLOWED_HOSTS is required", result.stderr)
+
+    def test_production_requires_bot_token(self):
+        production_env = self.production_env()
+        del production_env["WECHAT_BOT_API_TOKEN"]
+
+        result = self.run_settings_import(production_env)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("WECHAT_BOT_API_TOKEN is required", result.stderr)

@@ -1,5 +1,6 @@
 import uuid
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 
@@ -32,6 +33,19 @@ class Venue(models.Model):
         default=1,
         editable=False,
     )
+    wechat_bot_enabled = models.BooleanField("启用微信群播报", default=False)
+    wechat_group_name = models.CharField(
+        "微信群名称",
+        max_length=100,
+        blank=True,
+        help_text="必须与 Bot 微信中显示的群名称完全一致。",
+    )
+    wechat_group_id = models.CharField(
+        "微信群内部 ID",
+        max_length=100,
+        blank=True,
+        help_text="可选。解析成功后优先使用稳定的 chatroom ID。",
+    )
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 
@@ -47,6 +61,17 @@ class Venue(models.Model):
         if not self.code:
             self.code = f"GM-V-{uuid.uuid4().hex.upper()}"
         super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        if self.wechat_bot_enabled and not self.wechat_broadcast_target:
+            raise ValidationError(
+                {"wechat_group_name": "启用微信群播报前，请先填写微信群名称。"}
+            )
+
+    @property
+    def wechat_broadcast_target(self) -> str:
+        return self.wechat_group_id.strip() or self.wechat_group_name.strip()
 
 
 class VenueVisit(models.Model):

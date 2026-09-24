@@ -20,8 +20,15 @@ from venues.services import manual_check_out_visit
 @admin.register(Venue, site=venue_admin_site)
 @admin.register(Venue, site=platform_admin_site)
 class VenueAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "status", "created_at")
-    list_filter = ("status",)
+    list_display = (
+        "name",
+        "code",
+        "status",
+        "wechat_bot_enabled",
+        "wechat_group_name",
+        "created_at",
+    )
+    list_filter = ("status", "wechat_bot_enabled")
     search_fields = ("name", "code")
     readonly_fields = (
         "code",

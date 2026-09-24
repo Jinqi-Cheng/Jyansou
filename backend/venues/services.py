@@ -90,6 +90,9 @@ def _complete_check_out(*, visit, checkout_method, checked_out_by=None):
             "updated_at",
         )
     )
+    from broadcasts.services import enqueue_check_out
+
+    enqueue_check_out(visit)
     return visit
 
 
@@ -110,13 +113,17 @@ def check_in_player(*, player, qr_code):
         raise ValidationError("玩家已经入场。")
 
     try:
-        return VenueVisit.objects.create(
+        visit = VenueVisit.objects.create(
             venue=venue,
             player=locked_player,
             checked_in_at=timezone.now(),
         )
     except IntegrityError as exc:
         raise ValidationError("玩家已经入场。") from exc
+    from broadcasts.services import enqueue_check_in
+
+    enqueue_check_in(visit)
+    return visit
 
 
 @transaction.atomic

@@ -101,7 +101,7 @@ sudo chmod 0640 /etc/jyansou/jyansou.env
 sudo nano /etc/jyansou/jyansou.env
 ```
 
-逐项替换 `DJANGO_SECRET_KEY`、`POSTGRES_PASSWORD`、`WECHAT_MINIPROGRAM_APP_ID`、`WECHAT_MINIPROGRAM_APP_SECRET`。不得保留任何 `replace-with-...` 示例值。Django 和数据库随机密钥建议都用上面的 `secrets.token_urlsafe(64)` 生成，避免环境文件中出现空格或 Shell 特殊字符。
+逐项替换 `DJANGO_SECRET_KEY`、`POSTGRES_PASSWORD`、`WECHAT_MINIPROGRAM_APP_ID`、`WECHAT_MINIPROGRAM_APP_SECRET`、`WECHAT_BOT_API_TOKEN`。不得保留任何 `replace-with-...` 示例值。Django、数据库和 Bot 随机密钥建议都用上面的 `secrets.token_urlsafe(64)` 生成，避免环境文件中出现空格或 Shell 特殊字符。`WECHAT_BOT_API_TOKEN` 必须在服务器和 Bot Windows 的本地 `.env` 中保持一致，但不得复制到聊天或提交到 Git。
 
 初次申请 HTTPS 前，保持 `DJANGO_SECURE_SSL_REDIRECT=false` 和 `DJANGO_SECURE_HSTS_SECONDS=0`，避免证书尚未签发时应用先强制跳转。证书签发成功后必须立即开启 HTTPS 跳转；HTTPS 稳定后再逐步开启 HSTS。
 

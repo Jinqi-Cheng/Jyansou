@@ -155,7 +155,11 @@ def create_match(*, creator, player_ids, automatic_seating, seats=None):
             "automatic_seating": automatic_seating,
         },
     )
-    return Match.objects.prefetch_related("participants__player").get(pk=match.pk)
+    result = Match.objects.prefetch_related("participants__player").get(pk=match.pk)
+    from broadcasts.services import enqueue_match_started
+
+    enqueue_match_started(result)
+    return result
 
 
 def rebuild_player_statistics(player):
@@ -550,8 +554,12 @@ def submit_scores(*, match_id, submitted_by, scores):
             "score_submitted_by": submitted_by.player_id,
         },
     )
+    result = Match.objects.prefetch_related("participants__player").get(pk=match.pk)
+    from broadcasts.services import enqueue_match_ended, enqueue_rank_promotions
 
-    return Match.objects.prefetch_related("participants__player").get(pk=match.pk)
+    enqueue_match_ended(result)
+    enqueue_rank_promotions(result)
+    return result
 
 
 def _apply_manual_correction(transaction_record, profile_by_database_id):

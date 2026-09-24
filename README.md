@@ -18,7 +18,9 @@ Jyansou/
 │  ├─ config/               Django 配置
 │  ├─ matches/              对局
 │  ├─ ratings/              段位、PT 与 R 值
+│  ├─ broadcasts/           微信群播报 Outbox 与 Bot API
 │  └─ venues/               雀庄
+├─ bot_agent/               专用 Windows 微信 Bot 客户端
 ├─ miniprogram/             原生微信小程序
 ├─ docs/requirements.md     产品需求文档
 └─ rules.md                 正式段位与评分规则 v1.0
@@ -113,6 +115,8 @@ AppSecret 不得写入代码、配置示例或提交到 Git。正式接入微信
 - `DJANGO_DATABASE_ENGINE`
 - `WECHAT_MINIPROGRAM_APP_ID`
 - `WECHAT_MINIPROGRAM_APP_SECRET`
+- `WECHAT_BOT_API_TOKEN`
+- `WECHAT_BOT_LEASE_SECONDS`
 
 生产环境的完整模板位于 `deploy/env/production.env.example`，不得使用示例密钥。生产部署使用 `backend/requirements-prod.txt`，完整操作见部署指南。
 

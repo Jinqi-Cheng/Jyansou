@@ -14,3 +14,10 @@
 - A successful server deployment does not publish Mini Program UI changes. Uploading a WeChat development version, submitting it for review, and releasing it are separate user-authorized actions.
 
 The manual recovery and first-install runbook remains in `docs/deployment.md`.
+
+## Bot Windows access
+
+- Before doing any work on the dedicated Bot Windows machine, read the repository-root `AGENTS.local.md` if it exists. It contains workstation-specific Tailscale and SSH connection details.
+- `AGENTS.local.md` is local-only operational documentation and must never be committed.
+- Never read, print, copy, or commit SSH private-key contents, access tokens, passwords, or other secrets. A private-key path may be used by SSH without inspecting the key itself.
+- The Bot Windows machine is only the WeChat relay/runtime. It is not the Django production server; production access and deployment must continue to follow the Alibaba Cloud Workbench instructions above.

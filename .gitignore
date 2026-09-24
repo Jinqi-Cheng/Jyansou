@@ -36,3 +36,11 @@ Thumbs.db
 htmlcov/
 .pytest_cache/
 .ruff_cache/
+
+# Workstation-specific agent instructions
+/AGENTS.local.md
+
+# Windows WeChat Bot runtime
+/bot_agent/.env
+/bot_agent/state/
+/bot_agent/logs/

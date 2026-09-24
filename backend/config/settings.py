@@ -58,9 +58,12 @@ if not DEBUG and not ALLOWED_HOSTS:
 
 WECHAT_MINIPROGRAM_APP_ID = os.getenv("WECHAT_MINIPROGRAM_APP_ID", "")
 WECHAT_MINIPROGRAM_APP_SECRET = os.getenv("WECHAT_MINIPROGRAM_APP_SECRET", "")
+WECHAT_BOT_API_TOKEN = os.getenv("WECHAT_BOT_API_TOKEN", "").strip()
+WECHAT_BOT_LEASE_SECONDS = env_int("WECHAT_BOT_LEASE_SECONDS", 120)
 if not DEBUG:
     WECHAT_MINIPROGRAM_APP_ID = required_env("WECHAT_MINIPROGRAM_APP_ID")
     WECHAT_MINIPROGRAM_APP_SECRET = required_env("WECHAT_MINIPROGRAM_APP_SECRET")
+    WECHAT_BOT_API_TOKEN = required_env("WECHAT_BOT_API_TOKEN")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -75,6 +78,7 @@ INSTALLED_APPS = [
     "matches",
     "ratings.apps.RatingsConfig",
     "audit",
+    "broadcasts",
 ]
 
 MIDDLEWARE = [
