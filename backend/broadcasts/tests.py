@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.db import transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -79,14 +80,15 @@ class BroadcastEventTests(TestCase):
 
     def test_check_out_enqueues_duration_and_today_results(self):
         player = self.make_player(1)
+        checked_out_at = timezone.make_aware(datetime(2026, 9, 25, 12, 0))
         visit = VenueVisit.objects.get(player=player, checked_out_at__isnull=True)
-        visit.checked_in_at = timezone.now() - timedelta(hours=2, minutes=7)
+        visit.checked_in_at = checked_out_at - timedelta(hours=2, minutes=7)
         visit.save(update_fields=("checked_in_at", "updated_at"))
         completed = Match.objects.create(
             venue=self.venue,
             created_by=player,
             status=Match.Status.COMPLETED,
-            completed_at=timezone.now() - timedelta(minutes=20),
+            completed_at=checked_out_at - timedelta(minutes=20),
             is_valid=True,
         )
         MatchParticipant.objects.create(
@@ -100,10 +102,11 @@ class BroadcastEventTests(TestCase):
             is_active=False,
         )
 
-        check_out_player(
-            player=player,
-            qr_code=create_attendance_qr_code(venue=self.venue, action=CHECK_OUT),
-        )
+        with patch("venues.services.timezone.now", return_value=checked_out_at):
+            check_out_player(
+                player=player,
+                qr_code=create_attendance_qr_code(venue=self.venue, action=CHECK_OUT),
+            )
 
         message = BroadcastMessage.objects.get(
             event_type=BroadcastMessage.EventType.CHECK_OUT
