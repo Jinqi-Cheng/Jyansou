@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -80,51 +80,28 @@ def enqueue_check_in(visit):
     )
 
 
-def _local_day_bounds(value):
-    local_date = timezone.localdate(value)
-    current_tz = timezone.get_current_timezone()
-    start = timezone.make_aware(datetime.combine(local_date, time.min), current_tz)
-    return start, start + timedelta(days=1)
-
-
-def _today_visit_minutes(visit):
-    start, end = _local_day_bounds(visit.checked_out_at)
-    visits = visit.venue.visits.filter(
-        player=visit.player,
-        checked_in_at__lt=end,
-        checked_out_at__isnull=False,
-        checked_out_at__gte=start,
-        checked_out_at__lte=visit.checked_out_at,
-    ).values_list("checked_in_at", "checked_out_at")
-    total_seconds = 0
-    for checked_in_at, checked_out_at in visits:
-        effective_start = max(checked_in_at, start)
-        effective_end = min(checked_out_at, end, visit.checked_out_at)
-        total_seconds += max(0, int((effective_end - effective_start).total_seconds()))
-    return total_seconds // 60
-
-
-def _today_rating_changes(visit):
-    start, end = _local_day_bounds(visit.checked_out_at)
+def _visit_rating_changes(visit):
     return MatchParticipant.objects.filter(
         player=visit.player,
         match__venue=visit.venue,
         match__status=Match.Status.COMPLETED,
         match__is_valid=True,
-        match__completed_at__gte=start,
-        match__completed_at__lt=end,
+        match__completed_at__gte=visit.checked_in_at,
+        match__completed_at__lte=visit.checked_out_at,
     ).aggregate(pt_change=Sum("pt_delta"), r_change=Sum("r_delta"))
 
 
 def enqueue_check_out(visit):
-    today_minutes = _today_visit_minutes(visit)
-    changes = _today_rating_changes(visit)
+    # “今日到店时长”是用户可见文案；所有数值必须严格限定在当前
+    # VenueVisit 的入场/出场区间，不能按自然日累计或合并其他 visit。
+    visit_minutes = visit.duration_minutes or 0
+    changes = _visit_rating_changes(visit)
     pt_change = changes["pt_change"] or 0
     r_change = changes["r_change"] or 0
     content = "\n".join(
         (
             f"【{visit.player.player_id}】离场！",
-            f"今日到店时长：{_format_duration(today_minutes)}",
+            f"今日到店时长：{_format_duration(visit_minutes)}",
             f"r值变化：{_format_signed(r_change, 2)}",
             f"pt变化：{_format_signed(pt_change)}",
         )
@@ -137,10 +114,9 @@ def enqueue_check_out(visit):
         payload={
             "visit_id": visit.pk,
             "player_id": visit.player.player_id,
-            "duration_minutes": visit.duration_minutes,
-            "today_visit_minutes": today_minutes,
-            "today_r_change": str(r_change),
-            "today_pt_change": pt_change,
+            "visit_duration_minutes": visit_minutes,
+            "visit_r_change": str(r_change),
+            "visit_pt_change": pt_change,
         },
     )
 

@@ -78,12 +78,36 @@ class BroadcastEventTests(TestCase):
         self.assertEqual(message.target_group, "Bot 测试群")
         self.assertEqual(message.content, "【bot_player_2】来了！")
 
-    def test_check_out_enqueues_duration_and_today_results(self):
+    def test_check_out_uses_only_current_visit_duration_and_results(self):
         player = self.make_player(1)
         checked_out_at = timezone.make_aware(datetime(2026, 9, 25, 12, 0))
         visit = VenueVisit.objects.get(player=player, checked_out_at__isnull=True)
         visit.checked_in_at = checked_out_at - timedelta(hours=2, minutes=7)
         visit.save(update_fields=("checked_in_at", "updated_at"))
+        VenueVisit.objects.create(
+            venue=self.venue,
+            player=player,
+            checked_in_at=checked_out_at - timedelta(hours=5),
+            checked_out_at=checked_out_at - timedelta(hours=4, minutes=30),
+            duration_minutes=30,
+        )
+        earlier_match = Match.objects.create(
+            venue=self.venue,
+            created_by=player,
+            status=Match.Status.COMPLETED,
+            completed_at=checked_out_at - timedelta(hours=3),
+            is_valid=True,
+        )
+        MatchParticipant.objects.create(
+            match=earlier_match,
+            player=player,
+            seat=MatchParticipant.Seat.EAST,
+            final_score=40000,
+            rank=1,
+            pt_delta=99,
+            r_delta=Decimal("99.99"),
+            is_active=False,
+        )
         completed = Match.objects.create(
             venue=self.venue,
             created_by=player,
@@ -122,6 +146,243 @@ class BroadcastEventTests(TestCase):
                 )
             ),
         )
+        self.assertEqual(message.payload["visit_duration_minutes"], 127)
+        self.assertEqual(message.payload["visit_r_change"], "10.25")
+        self.assertEqual(message.payload["visit_pt_change"], -15)
+        self.assertNotIn("today_visit_minutes", message.payload)
+
+    def test_check_out_visit_interval_is_not_split_at_midnight(self):
+        player = self.make_player(1)
+        checked_out_at = timezone.make_aware(datetime(2026, 9, 25, 0, 21))
+        visit = VenueVisit.objects.get(player=player, checked_out_at__isnull=True)
+        visit.checked_in_at = checked_out_at - timedelta(hours=2, minutes=7)
+        visit.save(update_fields=("checked_in_at", "updated_at"))
+        completed = Match.objects.create(
+            venue=self.venue,
+            created_by=player,
+            status=Match.Status.COMPLETED,
+            completed_at=checked_out_at - timedelta(minutes=50),
+            is_valid=True,
+        )
+        MatchParticipant.objects.create(
+            match=completed,
+            player=player,
+            seat=MatchParticipant.Seat.EAST,
+            final_score=30000,
+            rank=2,
+            pt_delta=7,
+            r_delta=Decimal("-2.50"),
+            is_active=False,
+        )
+
+        with patch("venues.services.timezone.now", return_value=checked_out_at):
+            check_out_player(
+                player=player,
+                qr_code=create_attendance_qr_code(venue=self.venue, action=CHECK_OUT),
+            )
+
+        message = BroadcastMessage.objects.get(
+            event_type=BroadcastMessage.EventType.CHECK_OUT
+        )
+        self.assertEqual(
+            message.content,
+            "\n".join(
+                (
+                    "【bot_player_1】离场！",
+                    "今日到店时长：2小时07分钟",
+                    "r值变化：-2.50",
+                    "pt变化：+7",
+                )
+            ),
+        )
+
+    def test_check_out_uses_full_multi_day_visit_interval(self):
+        player = self.make_player(1)
+        checked_out_at = timezone.make_aware(datetime(2026, 9, 28, 14, 42))
+        checked_in_at = checked_out_at - timedelta(
+            days=3,
+            hours=4,
+            minutes=12,
+        )
+        visit = VenueVisit.objects.get(player=player, checked_out_at__isnull=True)
+        visit.checked_in_at = checked_in_at
+        visit.save(update_fields=("checked_in_at", "updated_at"))
+        other_venue = Venue.objects.create(name="其他雀庄")
+
+        def record_result(
+            *,
+            completed_at,
+            pt_delta,
+            r_delta,
+            venue=None,
+            is_valid=True,
+        ):
+            match = Match.objects.create(
+                venue=venue or self.venue,
+                created_by=player,
+                status=Match.Status.COMPLETED,
+                completed_at=completed_at,
+                is_valid=is_valid,
+            )
+            MatchParticipant.objects.create(
+                match=match,
+                player=player,
+                seat=MatchParticipant.Seat.EAST,
+                final_score=30000,
+                rank=2,
+                pt_delta=pt_delta,
+                r_delta=Decimal(r_delta),
+                is_active=False,
+            )
+
+        record_result(
+            completed_at=checked_in_at + timedelta(days=1),
+            pt_delta=10,
+            r_delta="1.25",
+        )
+        record_result(
+            completed_at=checked_out_at - timedelta(hours=1),
+            pt_delta=-3,
+            r_delta="-0.50",
+        )
+        record_result(
+            completed_at=checked_in_at - timedelta(minutes=1),
+            pt_delta=100,
+            r_delta="100.00",
+        )
+        record_result(
+            completed_at=checked_out_at + timedelta(minutes=1),
+            pt_delta=100,
+            r_delta="100.00",
+        )
+        record_result(
+            completed_at=checked_in_at + timedelta(days=2),
+            pt_delta=100,
+            r_delta="100.00",
+            is_valid=False,
+        )
+        record_result(
+            completed_at=checked_in_at + timedelta(days=2),
+            pt_delta=100,
+            r_delta="100.00",
+            venue=other_venue,
+        )
+
+        with patch("venues.services.timezone.now", return_value=checked_out_at):
+            check_out_player(
+                player=player,
+                qr_code=create_attendance_qr_code(venue=self.venue, action=CHECK_OUT),
+            )
+
+        message = BroadcastMessage.objects.get(
+            event_type=BroadcastMessage.EventType.CHECK_OUT
+        )
+        self.assertEqual(
+            message.content,
+            "\n".join(
+                (
+                    "【bot_player_1】离场！",
+                    "今日到店时长：76小时12分钟",
+                    "r值变化：+0.75",
+                    "pt变化：+7",
+                )
+            ),
+        )
+        self.assertEqual(message.payload["visit_duration_minutes"], 4572)
+        self.assertEqual(message.payload["visit_r_change"], "0.75")
+        self.assertEqual(message.payload["visit_pt_change"], 7)
+
+    def test_multiple_same_day_visits_broadcast_each_pair_independently(self):
+        player = self.make_player(1, checked_in=False)
+        first_check_in = timezone.make_aware(datetime(2026, 9, 25, 9, 0))
+        first_check_out = timezone.make_aware(datetime(2026, 9, 25, 10, 0))
+        second_check_in = timezone.make_aware(datetime(2026, 9, 25, 13, 0))
+        second_check_out = timezone.make_aware(datetime(2026, 9, 25, 15, 15))
+        check_in_code = create_attendance_qr_code(
+            venue=self.venue,
+            action=CHECK_IN,
+        )
+        check_out_code = create_attendance_qr_code(
+            venue=self.venue,
+            action=CHECK_OUT,
+        )
+
+        with patch("venues.services.timezone.now", return_value=first_check_in):
+            check_in_player(player=player, qr_code=check_in_code)
+        first_match = Match.objects.create(
+            venue=self.venue,
+            created_by=player,
+            status=Match.Status.COMPLETED,
+            completed_at=first_check_in + timedelta(minutes=40),
+            is_valid=True,
+        )
+        MatchParticipant.objects.create(
+            match=first_match,
+            player=player,
+            seat=MatchParticipant.Seat.EAST,
+            final_score=35000,
+            rank=1,
+            pt_delta=5,
+            r_delta=Decimal("1.00"),
+            is_active=False,
+        )
+        with patch("venues.services.timezone.now", return_value=first_check_out):
+            check_out_player(player=player, qr_code=check_out_code)
+
+        with patch("venues.services.timezone.now", return_value=second_check_in):
+            check_in_player(player=player, qr_code=check_in_code)
+        second_match = Match.objects.create(
+            venue=self.venue,
+            created_by=player,
+            status=Match.Status.COMPLETED,
+            completed_at=second_check_in + timedelta(hours=1, minutes=30),
+            is_valid=True,
+        )
+        MatchParticipant.objects.create(
+            match=second_match,
+            player=player,
+            seat=MatchParticipant.Seat.SOUTH,
+            final_score=25000,
+            rank=3,
+            pt_delta=-2,
+            r_delta=Decimal("-0.25"),
+            is_active=False,
+        )
+        with patch("venues.services.timezone.now", return_value=second_check_out):
+            check_out_player(player=player, qr_code=check_out_code)
+
+        messages = list(
+            BroadcastMessage.objects.filter(
+                event_type=BroadcastMessage.EventType.CHECK_OUT
+            ).order_by("created_at")
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(
+            messages[0].content,
+            "\n".join(
+                (
+                    "【bot_player_1】离场！",
+                    "今日到店时长：1小时00分钟",
+                    "r值变化：+1.00",
+                    "pt变化：+5",
+                )
+            ),
+        )
+        self.assertEqual(
+            messages[1].content,
+            "\n".join(
+                (
+                    "【bot_player_1】离场！",
+                    "今日到店时长：2小时15分钟",
+                    "r值变化：-0.25",
+                    "pt变化：-2",
+                )
+            ),
+        )
+        self.assertEqual(messages[0].payload["visit_duration_minutes"], 60)
+        self.assertEqual(messages[0].payload["visit_pt_change"], 5)
+        self.assertEqual(messages[1].payload["visit_duration_minutes"], 135)
+        self.assertEqual(messages[1].payload["visit_pt_change"], -2)
 
     def test_match_start_uses_last_five_placements_oldest_to_newest(self):
         players = [self.make_player(index) for index in range(1, 5)]
