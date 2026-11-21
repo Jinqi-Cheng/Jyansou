@@ -1,10 +1,29 @@
 import sys
+import ssl
 import tempfile
 import types
 import unittest
+from unittest.mock import patch, MagicMock
 from pathlib import Path
 
-from agent import Agent, DeliveryState, WeChatGuiSender
+from agent import Agent, BroadcastApi, DeliveryState, WeChatGuiSender
+
+
+class BroadcastApiTlsTests(unittest.TestCase):
+    def test_tls_requires_valid_certificate_and_hostname(self):
+        api = BroadcastApi("https://example.com/", "test-token")
+        self.assertEqual(api.ssl_context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(api.ssl_context.check_hostname)
+        self.assertGreater(api.ssl_context.cert_store_stats()["x509_ca"], 0)
+
+    @patch("agent.urlopen")
+    def test_api_requests_use_explicit_tls_context(self, urlopen):
+        response = MagicMock()
+        response.status = 204
+        urlopen.return_value.__enter__.return_value = response
+        api = BroadcastApi("https://example.com/", "test-token")
+        self.assertIsNone(api.claim())
+        self.assertIs(urlopen.call_args.kwargs["context"], api.ssl_context)
 
 
 class FakeApi:

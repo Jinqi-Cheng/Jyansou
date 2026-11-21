@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import sqlite3
+import ssl
 import sys
 import time
 from logging.handlers import RotatingFileHandler
@@ -10,6 +11,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
+
+import certifi
 
 
 ROOT = Path(__file__).resolve().parent
@@ -138,6 +141,9 @@ class BroadcastApi:
         self.base_url = base_url.rstrip("/") + "/"
         self.token = token
         self.timeout = timeout
+        # Windows CA stores can include cross-signed intermediates that make
+        # older OpenSSL choose an incomplete chain. Use a maintained root bundle.
+        self.ssl_context = ssl.create_default_context(cafile=certifi.where())
 
     def request(self, method, path, payload=None):
         body = None
@@ -155,7 +161,7 @@ class BroadcastApi:
             method=method,
         )
         try:
-            with urlopen(request, timeout=self.timeout) as response:
+            with urlopen(request, timeout=self.timeout, context=self.ssl_context) as response:
                 if response.status == 204:
                     return None
                 return json.loads(response.read().decode("utf-8"))

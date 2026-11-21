@@ -23,3 +23,5 @@ Agent 会在进程内复用同一个微信 GUI 客户端和当前群会话，避
 启动脚本使用 WeChatAuto 官方提供的 `fast` 节奏档。该档仍保留必要的点击和输入等待，但允许短时间连续处理最多 20 条消息；不要改成 `off`，以免界面尚未响应就执行下一步。
 
 日志位于 `logs\agent.log`，本地发送幂等记录位于 `state\delivery.sqlite3`。
+
+HTTPS 使用 requirements.txt 锁定的 certifi 根证书包，保留证书链与域名校验，避免 Windows CA 存储中的交叉签名证书影响 Python/OpenSSL。更新依赖时同步维护 certifi，禁止关闭 TLS 校验。
