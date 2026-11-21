@@ -246,16 +246,36 @@ def enqueue_rank_promotions(match):
 
 
 @transaction.atomic
+def resume_broadcasts():
+    """Single relay recovery barrier, using server time rather than the PC clock."""
+    now = timezone.now()
+    count = BroadcastMessage.objects.filter(
+        status__in=(BroadcastMessage.Status.PENDING, BroadcastMessage.Status.PROCESSING),
+        created_at__lte=now,
+    ).update(
+        status=BroadcastMessage.Status.SKIPPED,
+        last_error="Bot 恢复连接：跳过恢复前积压消息（未确认送达）。",
+        lease_token=None, leased_until=None, updated_at=now,
+    )
+    return count
+
+
+@transaction.atomic
 def claim_next_message():
     now = timezone.now()
+    # Expired leases have ambiguous delivery results. Never send them again.
+    BroadcastMessage.objects.filter(
+        Q(status=BroadcastMessage.Status.PROCESSING, leased_until__lte=now)
+        | Q(status=BroadcastMessage.Status.PENDING, created_at__lt=now - timedelta(seconds=60))
+    ).update(
+        status=BroadcastMessage.Status.SKIPPED,
+        last_error="消息超过实时播报期限或发送租约过期，不再补发。",
+        lease_token=None, leased_until=None, updated_at=now,
+    )
     message = (
         BroadcastMessage.objects.select_for_update()
         .filter(
-            Q(status=BroadcastMessage.Status.PENDING)
-            | Q(
-                status=BroadcastMessage.Status.PROCESSING,
-                leased_until__lte=now,
-            ),
+            status=BroadcastMessage.Status.PENDING,
             available_at__lte=now,
         )
         .order_by("created_at")
@@ -308,9 +328,7 @@ def acknowledge_message(*, message_id, lease_token, success, error=""):
             "updated_at",
         )
     else:
-        message.status = BroadcastMessage.Status.PENDING
-        retry_seconds = min(300, 5 * (2 ** min(message.attempts - 1, 6)))
-        message.available_at = now + timedelta(seconds=retry_seconds)
+        message.status = BroadcastMessage.Status.SKIPPED
         message.last_error = error.strip()[:2000]
         update_fields = (
             "status",

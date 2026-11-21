@@ -27,7 +27,7 @@ from venues.api_views import (
     PlayerCheckOutAPIView,
     VenueListAPIView,
 )
-from broadcasts.api_views import BroadcastAckAPIView, BroadcastClaimAPIView
+from broadcasts.api_views import BroadcastAckAPIView, BroadcastClaimAPIView, BroadcastResumeAPIView
 
 
 urlpatterns = [
@@ -83,6 +83,11 @@ urlpatterns = [
     path("statistics/", StatisticsAPIView.as_view(), name="statistics"),
     path("rankings/venue/", VenueRankingAPIView.as_view(), name="venue-ranking"),
     path("rankings/fortune/", FortuneRankingAPIView.as_view(), name="fortune-ranking"),
+    path(
+        "bot/messages/resume/",
+        BroadcastResumeAPIView.as_view(),
+        name="bot-message-resume",
+    ),
     path(
         "bot/messages/claim/",
         BroadcastClaimAPIView.as_view(),

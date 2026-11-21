@@ -540,10 +540,9 @@ class BroadcastApiTests(APITestCase):
         self.assertEqual(self.message.status, BroadcastMessage.Status.SENT)
         self.assertIsNotNone(self.message.sent_at)
 
-    def test_failed_ack_requeues_with_backoff(self):
+    def test_failed_ack_is_skipped_without_retry(self):
         self.authorize()
         claim = self.client.post(reverse("bot-message-claim"), {}, format="json")
-        before_ack = timezone.now()
         ack = self.client.post(
             reverse("bot-message-ack", args=(self.message.pk,)),
             {
@@ -556,9 +555,69 @@ class BroadcastApiTests(APITestCase):
 
         self.assertEqual(ack.status_code, status.HTTP_200_OK)
         self.message.refresh_from_db()
-        self.assertEqual(self.message.status, BroadcastMessage.Status.PENDING)
-        self.assertGreater(self.message.available_at, before_ack)
+        self.assertEqual(self.message.status, BroadcastMessage.Status.SKIPPED)
+        self.assertIsNone(self.message.sent_at)
         self.assertEqual(self.message.last_error, "微信窗口不可用")
+
+    def test_resume_requires_authentication(self):
+        response = self.client.post(reverse("bot-message-resume"), {}, format="json")
+        self.assertEqual(response.status_code, 401)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, BroadcastMessage.Status.PENDING)
+
+    def test_resume_skips_backlog_but_new_events_are_delivered(self):
+        self.authorize()
+        response = self.client.post(reverse("bot-message-resume"), {}, format="json")
+        self.assertEqual(response.data, {"recovery_protocol": 1, "skipped": 1})
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, BroadcastMessage.Status.SKIPPED)
+        self.assertIsNone(self.message.sent_at)
+        self.assertEqual(self.client.post(reverse("bot-message-claim"), {}, format="json").status_code, 204)
+        fresh = BroadcastMessage.objects.create(
+            venue=self.venue, event_type="CHECK_IN", deduplication_key="after-resume",
+            target_group="Bot 测试群", content="新消息",
+        )
+        claim = self.client.post(reverse("bot-message-claim"), {}, format="json")
+        self.assertEqual(claim.data["id"], str(fresh.pk))
+
+    def test_resume_skips_inflight_and_delayed_messages(self):
+        self.authorize()
+        claim = self.client.post(reverse("bot-message-claim"), {}, format="json")
+        delayed = BroadcastMessage.objects.create(
+            venue=self.venue, event_type="CHECK_IN", deduplication_key="delayed",
+            target_group="Bot 测试群", content="延迟消息",
+            available_at=timezone.now() + timedelta(days=100),
+        )
+        response = self.client.post(reverse("bot-message-resume"), {}, format="json")
+        self.assertEqual(response.data["skipped"], 2)
+        for message in (self.message, delayed):
+            message.refresh_from_db()
+            self.assertEqual(message.status, BroadcastMessage.Status.SKIPPED)
+            self.assertIsNone(message.lease_token)
+        ack = self.client.post(reverse("bot-message-ack", args=(self.message.pk,)),
+            {"lease_token": claim.data["lease_token"], "success": True}, format="json")
+        self.assertEqual(ack.status_code, 409)
+
+    def test_stale_pending_and_expired_lease_are_not_reclaimed(self):
+        self.authorize()
+        BroadcastMessage.objects.filter(pk=self.message.pk).update(
+            created_at=timezone.now() - timedelta(minutes=2))
+        self.assertEqual(self.client.post(reverse("bot-message-claim"), {}, format="json").status_code, 204)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, BroadcastMessage.Status.SKIPPED)
+        BroadcastMessage.objects.filter(pk=self.message.pk).update(
+            status="PROCESSING", leased_until=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.client.post(reverse("bot-message-claim"), {}, format="json").status_code, 204)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, BroadcastMessage.Status.SKIPPED)
+
+    def test_resume_preserves_sent_history(self):
+        self.authorize()
+        BroadcastMessage.objects.filter(pk=self.message.pk).update(status="SENT", sent_at=timezone.now())
+        response = self.client.post(reverse("bot-message-resume"), {}, format="json")
+        self.assertEqual(response.data["skipped"], 0)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.status, BroadcastMessage.Status.SENT)
 
     def test_stale_lease_is_rejected(self):
         self.authorize()

@@ -16,6 +16,7 @@ class BroadcastMessage(models.Model):
         PENDING = "PENDING", "待发送"
         PROCESSING = "PROCESSING", "发送中"
         SENT = "SENT", "已发送"
+        SKIPPED = "SKIPPED", "已跳过"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     venue = models.ForeignKey(

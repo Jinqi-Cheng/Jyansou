@@ -3,7 +3,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from broadcasts.authentication import BotTokenAuthentication
-from broadcasts.services import acknowledge_message, claim_next_message
+from broadcasts.services import acknowledge_message, claim_next_message, resume_broadcasts
+
+
+class BroadcastResumeAPIView(APIView):
+    authentication_classes = (BotTokenAuthentication,)
+    permission_classes = ()
+
+    def post(self, request):
+        return Response({"recovery_protocol": 1, "skipped": resume_broadcasts()})
 
 
 class BroadcastAckSerializer(serializers.Serializer):
