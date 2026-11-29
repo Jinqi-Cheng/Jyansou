@@ -1,5 +1,6 @@
 import sys
 import ssl
+import ctypes
 import tempfile
 import types
 import unittest
@@ -7,6 +8,50 @@ from unittest.mock import patch, MagicMock
 from pathlib import Path
 
 from agent import Agent, BroadcastApi, DeliveryState, WeChatGuiSender
+
+
+class WindowReadinessTests(unittest.TestCase):
+    def setUp(self):
+        self.sender = WeChatGuiSender()
+        self.client = MagicMock(main_hwnd=100, render_hwnd=100, pid=20)
+        self.sender.client = self.client
+        self.client._get_pid.return_value = 20
+        self.client._find_render_window.return_value = 0
+        self.u = self.client._input._user32
+        def rect(hwnd, pointer):
+            from ctypes import wintypes
+            value = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+            value.right, value.bottom = 951, 640
+            return 1
+        self.u.GetClientRect.side_effect = rect
+
+    def test_qt_only_window_remains_ready_without_reinitialization(self):
+        self.assertEqual(self.sender.readiness(), (20, 100, 100))
+        self.assertEqual(self.sender.readiness(), (20, 100, 100))
+        self.assertIs(self.sender.client, self.client)
+
+    def test_native_render_window_still_supported(self):
+        self.client.render_hwnd = 200
+        self.client._find_render_window.return_value = 200
+        self.assertEqual(self.sender.readiness(), (20, 100, 200))
+
+    def test_invisible_window_is_not_ready(self):
+        self.u.IsWindowVisible.return_value = False
+        self.assertIsNone(self.sender.readiness())
+        self.assertIsNone(self.sender.client)
+
+    def test_reused_handle_is_not_ready(self):
+        self.client._get_pid.return_value = 21
+        self.assertIsNone(self.sender.readiness())
+
+    def test_render_change_rebuilds_client(self):
+        self.client._find_render_window.return_value = 200
+        self.assertIsNone(self.sender.readiness())
+        self.assertIsNone(self.sender.client)
+
+    def test_small_login_window_is_not_ready(self):
+        self.u.GetClientRect.side_effect = None
+        self.assertIsNone(self.sender.readiness())
 
 
 class BroadcastApiTlsTests(unittest.TestCase):

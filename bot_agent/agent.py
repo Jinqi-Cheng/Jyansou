@@ -63,10 +63,16 @@ def configure_logging():
     file_handler.setFormatter(formatter)
     console_handler = logging.StreamHandler()
     console_handler.setFormatter(formatter)
-    logging.basicConfig(
-        level=os.getenv("JYANSOU_BOT_LOG_LEVEL", "INFO").upper(),
-        handlers=(file_handler, console_handler),
-    )
+    # WeChatAuto clears the root logger's handlers on import. Keep our status
+    # and error log attached to our own logger so it survives GUI initialization.
+    logger = logging.getLogger("jyansou.bot")
+    logger.setLevel(os.getenv("JYANSOU_BOT_LOG_LEVEL", "INFO").upper())
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
+    logger.addHandler(file_handler)
+    logger.addHandler(console_handler)
+    logger.propagate = False
 
 
 class SingleInstance:
@@ -150,14 +156,23 @@ class WeChatGuiSender:
             client = self.client
             u = client._input._user32
             hwnd = client.main_hwnd
-            render = client._find_render_window(hwnd)
             rect = wintypes.RECT()
-            if not u.IsWindow(hwnd) or not u.IsWindowVisible(hwnd) or not render:
+            if not u.IsWindow(hwnd) or not u.IsWindowVisible(hwnd):
                 raise RuntimeError("微信主窗口不可用")
-            u.GetClientRect(hwnd, ctypes.byref(rect))
+            pid = client._get_pid(hwnd)
+            if not pid or pid != client.pid:
+                raise RuntimeError("微信窗口所属进程已变化")
+            if not u.GetClientRect(hwnd, ctypes.byref(rect)):
+                raise RuntimeError("无法读取微信窗口尺寸")
             if max(rect.right, rect.bottom) < 800:
                 raise RuntimeError("微信窗口未处于可播报状态")
-            return (client._get_pid(hwnd), hwnd, render)
+            # WeChatGUI itself falls back to the main HWND on Qt-only layouts.
+            # Requiring MMUIRenderSubWindow here rejected valid relogin windows.
+            render = client._find_render_window(hwnd) or hwnd
+            if render != client.render_hwnd:
+                self.client = None
+                return None  # Rebuild geometry/cached controls on the next poll.
+            return (pid, hwnd, render)
         except Exception:
             self.client = None
             return None
